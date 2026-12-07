@@ -1,5 +1,7 @@
 [
   "piper-en_US-ljspeech-medium.gguf",
+  "piper-fr_FR-gilles-low.gguf",
+  "piper-fr_FR-siwis-medium.gguf",
   "piper-it_IT-paola-medium.gguf",
   "piper-it_IT-serena-high.gguf"
 ]

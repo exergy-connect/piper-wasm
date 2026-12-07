@@ -14,6 +14,8 @@ from onnx import numpy_helper
 
 # SHA-256 of the ONNX files this converter was checked against.
 VOICES = {
+    "5cd711846720e261c2a176f6924c198a7424d0a75dd4b0a5357a5fb9cb739285": "fr_FR-gilles-low",
+    "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef": "fr_FR-siwis-medium",
     "7462fbdf03727fb4c0c161286ad538fe6436b7e4b1c3059ef52930032475955f": "it_IT-serena-high",
     "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20": "it_IT-paola-medium",
     "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22": "en_US-ljspeech-medium",
@@ -99,7 +101,8 @@ def convert(model_path, output):
     if voice is None:
         raise ValueError("ONNX SHA-256 does not match a known Piper voice")
     config = json.loads(Path(f"{model_path}.json").read_text(encoding="utf-8"))
-    if config.get("num_speakers", 1) != 1 or config.get("phoneme_type") != "espeak":
+    # Older Piper configs (including Gilles) omit the default phoneme type.
+    if config.get("num_speakers", 1) != 1 or config.get("phoneme_type", "espeak") != "espeak":
         raise ValueError("expected a single-speaker eSpeak voice")
     graph = onnx.load(model_path).graph
     names = tensor_names(graph)

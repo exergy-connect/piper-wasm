@@ -13,7 +13,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
 Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
-Italian Paola, Italian Serena High, and US English LJSpeech are included. Select **Other file...**
+Italian Paola, Italian Serena High, US English LJSpeech, French Gilles (male,
+low quality), and French Siwis (female, medium quality) are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
 WebAssembly SIMD and about 450 MiB of linear memory for the inference module.
 
@@ -57,3 +58,7 @@ the source model's SHA-256. When adding a bundled voice, list its filename in
 - [Serena High](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/serena/high/MODEL_CARD)
   was trained on the Serena synthetic Italian dataset (CC-BY-4.0). Its
   [model card](docs/voices/piper-it_IT-serena-high.MODEL_CARD) is included.
+- French [Gilles Low](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/gilles/low/MODEL_CARD)
+  uses a CC0 dataset, and [Siwis Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD)
+  uses the SIWIS French Speech Synthesis Database (CC-BY-4.0). Their model cards
+  are included in [docs/voices](docs/voices).
