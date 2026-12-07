@@ -17,6 +17,11 @@ Italian Paola and US English LJSpeech are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
 WebAssembly SIMD and about 400 MiB of linear memory for the inference module.
 
+Use the Speed slider for 0.5×–2× speech; the setting applies to newly queued
+speech, replay, and downloaded WAV audio. The browser remembers your selection.
+The JavaScript API accepts `piper.speak(ipa, seed, speed)` with speed defaulting
+to 1. The WASM API exposes `piper_set_speed(speed)` with the same range.
+
 For GitHub Pages, publish the `/docs` folder on `main`.
 
 ## Rebuild

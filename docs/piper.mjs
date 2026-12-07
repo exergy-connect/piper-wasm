@@ -7,6 +7,7 @@ const errors = [
     "IPA exceeds the phoneme limit",
     "Speech exceeds the decoder frame limit",
     "Piper synthesis failed",
+    "Speech speed must be between 0.5 and 2",
 ];
 
 function check(status) {
@@ -32,9 +33,13 @@ export async function createPiper(wasm, voice) {
         espeakVoice: new TextDecoder().decode(new Uint8Array(
             api.memory.buffer, api.piper_espeak_voice_ptr(), api.piper_espeak_voice_len(),
         )),
-        /** Synthesize one IPA sentence and return a copy of the mono Float32 PCM. */
-        speak(ipa, seed = 0n) {
+        /** Synthesize IPA at 0.5–2x speed and return a copy of the mono Float32 PCM. */
+        speak(ipa, seed = 0n, speed = 1) {
             if (typeof ipa !== "string") throw new TypeError("Piper expects an IPA string");
+            if (!Number.isFinite(speed) || speed < 0.5 || speed > 2) {
+                throw new RangeError("Speech speed must be between 0.5 and 2");
+            }
+            check(api.piper_set_speed(speed));
             const input = new Uint8Array(api.memory.buffer, api.piper_ipa_ptr(), api.piper_ipa_capacity());
             const { read, written } = encoder.encodeInto(ipa, input);
             if (read !== ipa.length) throw new RangeError("IPA exceeds the input buffer");

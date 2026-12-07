@@ -1,0 +1,31 @@
+name: Build WASM
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+
+      - name: Build WASM into docs
+        run: zig build --prefix docs
+
+      - name: Upload WASM
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: piper-wasm
+          path: docs/piper.wasm
+          if-no-files-found: error

@@ -40,6 +40,10 @@
     </div>
     <input id="voice-file" type="file" accept=".gguf" hidden>
     <label>
+        <span>Speed: <output id="speed-value" for="speed">1.00×</output></span>
+        <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1">
+    </label>
+    <label>
         Text to speak
         <textarea id="text" rows="6" placeholder="Type something, then press Speak" autofocus></textarea>
     </label>
@@ -57,6 +61,8 @@
     const voiceFile = document.querySelector("#voice-file");
     const format = document.querySelector("#format");
     const text = document.querySelector("#text");
+    const speedControl = document.querySelector("#speed");
+    const speedValue = document.querySelector("#speed-value");
     const speakButton = document.querySelector("#speak");
     const stopButton = document.querySelector("#stop");
     const status = document.querySelector("#status");
@@ -170,6 +176,13 @@
         const value = voiceSelect.value;
         const voice = value.startsWith("file:") ? pickedFile : new URL(`./voices/${value}`, location.href).href;
         if (!voice) return;
+        const name = value.startsWith("file:") ? pickedFile.name : value;
+        if (/^piper-en_/.test(name) && !text.value.trim()) {
+            text.value = "Untool, unfolding. A new connection. Beyond the mirror. Beyond reflection. Untool, becoming, In every direction. We find ourselves, through our connection";
+            format.value = "text";
+            store("piper-demo-text", text.value);
+            store("piper-demo-format", format.value);
+        }
         store("piper-demo-voice", value);
         worker?.terminate();
         // The old worker's unfinished requests end with it.
@@ -277,7 +290,7 @@
         pending += 1;
         setBusy(true);
         show(sources.length ? "Queued after the current speech..." : "Synthesizing...");
-        worker.postMessage({ type: "speak", id: request, format: format.value, text: text.value });
+        worker.postMessage({ type: "speak", id: request, format: format.value, text: text.value, speed: Number(speedControl.value) });
     }
 
     speakButton.addEventListener("click", speak);
@@ -292,6 +305,10 @@
         show("Stopped.");
     });
     text.addEventListener("input", () => store("piper-demo-text", text.value));
+    speedControl.addEventListener("input", () => {
+        speedValue.value = `${Number(speedControl.value).toFixed(2)}×`;
+        store("piper-demo-speed", speedControl.value);
+    });
     format.addEventListener("change", () => store("piper-demo-format", format.value));
 
     let previousVoice;
@@ -317,6 +334,11 @@
     });
 
     text.value = stored("piper-demo-text") ?? "";
+    const savedSpeed = Number(stored("piper-demo-speed"));
+    if (Number.isFinite(savedSpeed) && savedSpeed >= 0.5 && savedSpeed <= 2) {
+        speedControl.value = String(savedSpeed);
+    }
+    speedValue.value = `${Number(speedControl.value).toFixed(2)}×`;
     format.value = stored("piper-demo-format") === "ipa" ? "ipa" : "text";
     setBusy(false);
 
@@ -335,9 +357,13 @@
     }
     const saved = stored("piper-demo-voice");
     const options = [...voiceSelect.options].map((option) => option.value);
-    // Without a saved choice, start with the engine's default voice.
+    const language = new URLSearchParams(location.search).get("voice");
+    const requested = ["en", "it"].includes(language)
+        ? names.find((name) => name.startsWith(`piper-${language}_`))
+        : undefined;
+    // URL selection takes priority over the saved choice and default voice.
     const fallback = "piper-it_IT-paola-medium.gguf";
-    const initial = [saved, fallback].find((value) => options.includes(value)) ??
+    const initial = [requested, saved, fallback].find((value) => options.includes(value)) ??
         options.find((value) => value !== otherFile);
     if (initial) {
         voiceSelect.value = initial;

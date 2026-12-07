@@ -30,7 +30,7 @@ async function handle(message) {
         // Each sentence goes to the page as soon as it is ready, so playback
         // starts after the first one instead of after the whole text.
         for (const [index, ipa] of sentences.entries()) {
-            const part = piper.speak(ipa, 42n + BigInt(index));
+            const part = piper.speak(ipa, 42n + BigInt(index), message.speed ?? 1);
             if (index !== 0) pcm.push(pause);
             pcm.push(part);
             self.postMessage({ type: "chunk", id: message.id, pcm: part, sampleRate, ms: Math.round(performance.now() - start) });
