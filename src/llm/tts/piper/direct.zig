@@ -22,7 +22,7 @@ const group_tiles = 8;
 /// Input channels in one panel: its weights take 16 KiB of L1.
 const panel = 256;
 
-var store: [64 * 1024 * 1024]u8 align(64) = undefined;
+var store: [48 * 1024 * 1024]u8 align(64) = undefined;
 var store_used: usize = 0;
 var cached: [192]struct { source: usize, w: []const f32 } = undefined;
 var cached_len: usize = 0;

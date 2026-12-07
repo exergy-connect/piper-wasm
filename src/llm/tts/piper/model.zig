@@ -62,6 +62,7 @@ pub const Voice = struct {
         _ = v.model.get("dec.resblocks.0.convs.0.weight") catch
             try v.model.get("dec.resblocks.0.convs1.0.weight");
         winograd.reset();
+        wide_len = 0;
         try prepareUpsampling(&v.model);
         // The decoder and the flow run on Winograd (see spatial). The
         // encoder's few rows gain nothing from it: its transformed weights
@@ -75,7 +76,8 @@ pub const Voice = struct {
             // Wide residual kernels and two-tap upsampling phases need F32
             // packing too: Wasm otherwise converts F16 in every inner loop.
             const direct_decoder = decoder and tensor.rank == 3 and
-                !winograd.handles(tensor.shape[1], tensor.shape[0], tensor.shape[2]);
+                !winograd.handles(tensor.shape[1], tensor.shape[0], tensor.shape[2]) and
+                !try prepareWide(tensor);
             if ((!decoder and !spatial_flow) or direct_decoder) try direct.prepare(tensor);
         }
     }
@@ -781,12 +783,88 @@ fn resblock(o: Ops, x: Matrix, activated: Matrix, index: usize, dilations: [2]us
     vector.joinBlock(sum, slice(x1, offset, offset + sum.rows), slice(second, offset, offset + sum.rows), join);
 }
 
-/// A stride-1 convolution with bias: Winograd for the kernels it takes,
-/// packed F32 direct convolution otherwise.
+/// A stride-1 convolution with bias: Winograd for the kernels it takes
+/// or splits into two it takes, packed F32 direct convolution otherwise.
 fn spatial(o: Ops, x: Matrix, prefix: []const u8, pad: usize, dilation: usize) !Matrix {
     const w = try o.tensor("{s}.weight", .{prefix});
-    if (!winograd.handles(w.shape[1], w.shape[0], w.shape[2])) return direct.conv(o, x, prefix, pad, dilation);
-    return winograd.conv(o, x, w, try o.biasOf(prefix, w.shape[2]), pad, dilation);
+    const bias = try o.biasOf(prefix, w.shape[2]);
+    if (winograd.handles(w.shape[1], w.shape[0], w.shape[2])) return winograd.conv(o, x, w, bias, pad, dilation);
+    const parts = Wide.of(w) orelse return direct.conv(o, x, prefix, pad, dilation);
+    if (!parts.prepared()) return direct.conv(o, x, prefix, pad, dilation);
+    const kernel = w.shape[1];
+    const window = dilation * (kernel - 1) + 1;
+    if (x.rows + 2 * pad < window or pad < parts.head_taps * dilation) return error.InvalidFrameCount;
+    const rows = x.rows + 2 * pad - window + 1;
+    const y = try o.matrix(rows, w.shape[2]);
+    try winograd.convRows(o, x, parts.tail, bias, pad - parts.head_taps * dilation, rows, dilation, .{ .store = y });
+    const saved = o.mark();
+    defer o.rewind(saved);
+    const head = try o.matrix(rows, w.shape[2]);
+    try winograd.convRows(o, x, parts.head, null, pad, rows, dilation, .{ .store = head });
+    vector.add(y, head);
+    return y;
+}
+
+/// A kernel of 8 to 14 taps as two that Winograd takes: its last seven
+/// taps, and its first ones with zero taps after them up to 3, 5 or 7.
+/// For ResBlock1's 11-tap kernels (Piper high) the pair costs 0.38 of the
+/// direct multiply-adds. Each part's transform is found by bytes of the
+/// original weights (the tail by their start, the head four bytes on), as
+/// the parts themselves are built in a temporary buffer.
+const Wide = struct {
+    head: gguf.Tensor,
+    tail: gguf.Tensor,
+    head_taps: usize,
+
+    fn of(w: gguf.Tensor) ?Wide {
+        if (w.rank != 3 or w.kind != .f16) return null;
+        const in, const kernel, const out = w.shape;
+        if (kernel < 8 or kernel > 14 or !winograd.handles(7, in, out)) return null;
+        const head_taps = kernel - 7;
+        const padded: usize = if (head_taps <= 3) 3 else if (head_taps <= 5) 5 else 7;
+        const tail_bytes = out * 7 * in * 2;
+        const head_bytes = out * padded * in * 2;
+        if (4 + head_bytes > w.bytes.len or tail_bytes > w.bytes.len) return null;
+        return .{
+            .head = .{ .name = "", .rank = 3, .shape = .{ in, padded, out }, .kind = .f16, .offset = 0, .bytes = @alignCast(w.bytes[4..][0..head_bytes]) },
+            .tail = .{ .name = "", .rank = 3, .shape = .{ in, 7, out }, .kind = .f16, .offset = 0, .bytes = w.bytes[0..tail_bytes] },
+            .head_taps = head_taps,
+        };
+    }
+
+    fn prepared(p: Wide) bool {
+        for (wide_prepared[0..wide_len]) |address| if (address == @intFromPtr(p.tail.bytes.ptr)) return true;
+        return false;
+    }
+};
+
+var wide_halves: [512 * 1024]f16 align(64) = undefined;
+var wide_prepared: [64]usize = undefined;
+var wide_len: usize = 0;
+
+/// Prepare `w` as a Wide pair; false if it is not one or does not fit.
+fn prepareWide(w: gguf.Tensor) !bool {
+    const parts = Wide.of(w) orelse return false;
+    if (parts.prepared()) return true;
+    const in, const kernel, const out = w.shape;
+    if (out * 7 * in > wide_halves.len or wide_len == wide_prepared.len) return false;
+    const source = try w.halves();
+    inline for (.{ .tail, .head }) |which| {
+        const part = @field(parts, @tagName(which));
+        const taps = part.shape[1];
+        const first: usize = if (which == .tail) parts.head_taps else 0;
+        const used: usize = if (which == .tail) 7 else parts.head_taps;
+        const buffer = wide_halves[0 .. out * taps * in];
+        @memset(buffer, 0);
+        for (0..out) |o| {
+            @memcpy(buffer[o * taps * in ..][0 .. used * in], source[(o * kernel + first) * in ..][0 .. used * in]);
+        }
+        const content: gguf.Tensor = .{ .name = "", .rank = 3, .shape = part.shape, .kind = .f16, .offset = 0, .bytes = @alignCast(std.mem.sliceAsBytes(buffer)) };
+        try winograd.prepareAs(content, part);
+    }
+    wide_prepared[wide_len] = @intFromPtr(parts.tail.bytes.ptr);
+    wide_len += 1;
+    return true;
 }
 
 test {

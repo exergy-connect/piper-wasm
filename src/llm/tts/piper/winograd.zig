@@ -93,7 +93,7 @@ pub fn handles(kernel: usize, in: usize, out: usize) bool {
 
 /// Transformed weights live here for as long as the engine runs, found by
 /// the address of the F16 weights they came from.
-var store: [128 * 1024 * 1024]u8 align(64) = undefined;
+var store: [144 * 1024 * 1024]u8 align(64) = undefined;
 var store_used: usize = 0;
 var cached: [128]struct { source: usize, u: []const f32 } = undefined;
 var cached_len: usize = 0;
@@ -110,10 +110,23 @@ pub fn prepare(w: gguf.Tensor) !void {
     if (w.rank == 3 and w.kind == .f16 and handles(w.shape[1], w.shape[0], w.shape[2])) _ = try transformed(w);
 }
 
+/// Transform the weights of `content` now, found later by `key` instead:
+/// for weights built in a temporary buffer, such as part of a wider
+/// kernel's taps. `key` names bytes of its own (no other tensor starts
+/// there) and has the shape of `content`.
+pub fn prepareAs(content: gguf.Tensor, key: gguf.Tensor) !void {
+    if (content.kind != .f16 or key.kind != .f16 or !std.mem.eql(usize, &content.shape, &key.shape) or
+        !handles(content.shape[1], content.shape[0], content.shape[2])) return error.InvalidWeightShape;
+    _ = try transformedAs(content, @intFromPtr(key.bytes.ptr));
+}
+
 /// U[point][out / lanes][in][lanes] for weights laid out [out][kernel][in].
 fn transformed(w: gguf.Tensor) ![]const f32 {
+    return transformedAs(w, @intFromPtr(w.bytes.ptr));
+}
+
+fn transformedAs(w: gguf.Tensor, address: usize) ![]const f32 {
     const weights = try w.halves();
-    const address = @intFromPtr(weights.ptr);
     for (cached[0..cached_len]) |c| if (c.source == address) return c.u;
     const in, const kernel, const out = w.shape;
     const size = points * out * in;
