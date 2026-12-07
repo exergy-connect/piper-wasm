@@ -1,14 +1,15 @@
-name: Build WASM
+name: Build WASM and publish Pages
 
 on:
   push:
-    paths: &wasm_paths
+    paths: &site_paths
       - 'src/**'
       - 'build.zig'
       - 'build.zig.zon'
       - '.github/workflows/build-wasm.yml'
+      - 'docs/**'
   pull_request:
-    paths: *wasm_paths
+    paths: *site_paths
   workflow_dispatch:
 
 permissions:
@@ -21,12 +22,24 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
 
+      # Never publish the checked-in binary in place of the current source build.
+      # Voice assets and the Python converter do not affect the WASM binary.
+      # Reuse the cache unless Zig sources or build configuration change.
+      - name: Restore WASM build
+        id: wasm
+        uses: actions/cache@v6.1.0
+        with:
+          path: docs/piper.wasm
+          key: wasm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/**/*.zig', 'build.zig', 'build.zig.zon', '.github/workflows/build-wasm.yml') }}
+
       - name: Set up Zig
+        if: steps.wasm.outputs.cache-hit != 'true'
         uses: mlugg/setup-zig@v2.2.1
         with:
           version: 0.17.1
 
       - name: Build WASM into docs
+        if: steps.wasm.outputs.cache-hit != 'true'
         run: zig build --prefix docs
 
       - name: Upload WASM
@@ -35,3 +48,30 @@ jobs:
           name: piper-wasm
           path: docs/piper.wasm
           if-no-files-found: error
+
+      - name: Upload Pages site with built WASM
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: docs
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v6.0.0
+
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v5.0.1
