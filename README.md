@@ -24,6 +24,12 @@ to 1. The WASM API exposes `piper_set_speed(speed)` with the same range.
 
 For GitHub Pages, publish the `/docs` folder on `main`.
 
+## Browser agents
+
+The demo exposes WebMCP tools for listing voices and generating WAV audio from
+text. The [agent guide](docs/AGENTS.md) covers browser access and the language,
+voice, quality, and speed parameters.
+
 ## Rebuild
 
 Use Zig 0.17.1 and Node.js 24 or later:
