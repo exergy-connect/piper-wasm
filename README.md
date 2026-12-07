@@ -13,9 +13,9 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
 Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
-Italian Paola and US English LJSpeech are included. Select **Other file...**
+Italian Paola, Italian Serena High, and US English LJSpeech are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
-WebAssembly SIMD and about 400 MiB of linear memory for the inference module.
+WebAssembly SIMD and about 450 MiB of linear memory for the inference module.
 
 Use the Speed slider for 0.5×–2× speech; the setting applies to newly queued
 speech, replay, and downloaded WAV audio. The browser remembers your selection.
@@ -48,3 +48,6 @@ the source model's SHA-256. When adding a bundled voice, list its filename in
 - The GGUF files convert Piper's [LJSpeech Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
   and [Paola Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/paola/medium/MODEL_CARD)
   voices. See their model cards for training and dataset attribution.
+- [Serena High](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/serena/high/MODEL_CARD)
+  was trained on the Serena synthetic Italian dataset (CC-BY-4.0). Its
+  [model card](docs/voices/piper-it_IT-serena-high.MODEL_CARD) is included.

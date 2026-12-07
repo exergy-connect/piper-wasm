@@ -177,8 +177,16 @@
         const voice = value.startsWith("file:") ? pickedFile : new URL(`./voices/${value}`, location.href).href;
         if (!voice) return;
         const name = value.startsWith("file:") ? pickedFile.name : value;
-        if (/^piper-en_/.test(name) && !text.value.trim()) {
-            text.value = "Untool, unfolding. A new connection. Beyond the mirror. Beyond reflection. Untool, becoming, In every direction. We find ourselves, through our connection";
+        if (/^piper-(en|it)_/.test(name) && !text.value.trim()) {
+            text.value = name.startsWith("piper-it_")
+                ? `C'è qualcosa di magico nella Toscana al tramonto. Il sole scende lentamente dietro le colline, tingendo i vigneti di oro e arancione. Nell'aria si sente il profumo del pane appena sfornato, del rosmarino e della terra ancora calda.
+
+Un piccolo paese, una piazza tranquilla, il rumore delle tazzine al bar e qualcuno che saluta da lontano: «Ciao, come stai? Tutto bene?»
+
+La vita qui sembra seguire un ritmo diverso. Ci si prende il tempo per un buon caffè, una lunga conversazione e, naturalmente, un bicchiere di vino accompagnato da qualcosa di delizioso.
+
+Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi un momento, ascoltare il mondo intorno a noi e godersi la bellezza di questo istante.`
+                : "Untool, unfolding. A new connection. Beyond the mirror. Beyond reflection. Untool, becoming, In every direction. We find ourselves, through our connection";
             format.value = "text";
             store("piper-demo-text", text.value);
             store("piper-demo-format", format.value);

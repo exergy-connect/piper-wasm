@@ -93,7 +93,7 @@ pub fn handles(kernel: usize, in: usize, out: usize) bool {
 
 /// Transformed weights live here for as long as the engine runs, found by
 /// the address of the F16 weights they came from.
-var store: [96 * 1024 * 1024]u8 align(64) = undefined;
+var store: [128 * 1024 * 1024]u8 align(64) = undefined;
 var store_used: usize = 0;
 var cached: [128]struct { source: usize, u: []const f32 } = undefined;
 var cached_len: usize = 0;

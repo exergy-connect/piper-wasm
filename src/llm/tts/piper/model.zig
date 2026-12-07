@@ -1,6 +1,6 @@
 //! Piper VITS inference on the CPU: a single-speaker voice with the
-//! stochastic duration predictor and the HiFi-GAN decoder of Piper's medium
-//! and low quality (ResBlock2). Weights come from convert.py; the
+//! stochastic duration predictor and HiFi-GAN ResBlock1 and ResBlock2
+//! decoders. Weights come from convert.py; the
 //! convolutions, norms and transposed convolutions are Kokoro's CPU ops.
 //!
 //! Text encoder (relative-position attention) -> durations (reverse spline
@@ -59,7 +59,8 @@ pub const Voice = struct {
             .length = try number(&v.model, "piper.length-scale"),
             .noise_w = try number(&v.model, "piper.noise-w"),
         };
-        _ = try v.model.get("dec.resblocks.0.convs.0.weight"); // ResBlock2 decoders only
+        _ = v.model.get("dec.resblocks.0.convs.0.weight") catch
+            try v.model.get("dec.resblocks.0.convs1.0.weight");
         winograd.reset();
         try prepareUpsampling(&v.model);
         // The decoder and the flow run on Winograd (see spatial). The
@@ -659,13 +660,23 @@ const Source = union(enum) {
 const Output = struct { waveform: []f32, weights: []const f16, kernel: usize };
 
 fn blocks(o: Ops, source: Source, sum: Matrix, stage: usize, next_slope: f32, output: ?Output) !void {
+    const resblock1 = has(o, "dec.resblocks.0.convs1.0.weight", .{});
     var reach: [block_dilations.len]usize = undefined;
     var halo: usize = 0;
     for (block_dilations, &reach, 0..) |dilations, *r, j| {
         r.* = 0;
-        for (dilations, 0..) |dilation, c| {
-            const kernel = (try o.tensor("dec.resblocks.{d}.convs.{d}.weight", .{ stage * block_dilations.len + j, c })).shape[1];
-            r.* += (kernel / 2) * dilation;
+        if (resblock1) {
+            for ([_]usize{ 1, 3, 5 }, 0..) |dilation, c| {
+                const index = stage * block_dilations.len + j;
+                const k1 = (try o.tensor("dec.resblocks.{d}.convs1.{d}.weight", .{ index, c })).shape[1];
+                const k2 = (try o.tensor("dec.resblocks.{d}.convs2.{d}.weight", .{ index, c })).shape[1];
+                r.* += (k1 / 2) * dilation + k2 / 2;
+            }
+        } else {
+            for (dilations, 0..) |dilation, c| {
+                const kernel = (try o.tensor("dec.resblocks.{d}.convs.{d}.weight", .{ stage * block_dilations.len + j, c })).shape[1];
+                r.* += (kernel / 2) * dilation;
+            }
         }
         halo = @max(halo, r.*);
     }
@@ -697,7 +708,36 @@ fn blocks(o: Ops, source: Source, sum: Matrix, stage: usize, next_slope: f32, ou
             } };
             const block_saved = o.mark();
             defer o.rewind(block_saved);
-            try resblock(o, region, activated, stage * block_dilations.len + j, dilations, slice(sum, first, end), first - low, join);
+            if (resblock1) {
+                try residualBlock1(o, region, stage * block_dilations.len + j, slice(sum, first, end), first - low, join);
+            } else {
+                try resblock(o, region, activated, stage * block_dilations.len + j, dilations, slice(sum, first, end), first - low, join);
+            }
+        }
+    }
+}
+
+/// ResBlock1 uses three pairs of convolutions, with a residual after each pair.
+fn residualBlock1(o: Ops, x: Matrix, index: usize, sum: Matrix, offset: usize, join: vector.Join) !void {
+    const state = try o.matrix(x.rows, x.cols);
+    @memcpy(state.data, x.data);
+    const activated = try o.matrix(x.rows, x.cols);
+    for ([_]usize{ 1, 3, 5 }, 0..) |dilation, c| {
+        const saved = o.mark();
+        defer o.rewind(saved);
+        vector.leakyInto(activated, state, slope);
+        var name: [64]u8 = undefined;
+        const first_name = try key(&name, "dec.resblocks.{d}.convs1.{d}", .{ index, c });
+        const first_weight = try o.tensor("{s}.weight", .{first_name});
+        const first = try spatial(o, activated, first_name, first_weight.shape[1] / 2 * dilation, dilation);
+        vector.leakyInto(first, first, slope);
+        const second_name = try key(&name, "dec.resblocks.{d}.convs2.{d}", .{ index, c });
+        const second_weight = try o.tensor("{s}.weight", .{second_name});
+        const second = try spatial(o, first, second_name, second_weight.shape[1] / 2, 1);
+        if (c == 2) {
+            vector.joinBlock(sum, slice(state, offset, offset + sum.rows), slice(second, offset, offset + sum.rows), join);
+        } else {
+            vector.add(state, second);
         }
     }
 }

@@ -1,4 +1,5 @@
 [
   "piper-en_US-ljspeech-medium.gguf",
-  "piper-it_IT-paola-medium.gguf"
+  "piper-it_IT-paola-medium.gguf",
+  "piper-it_IT-serena-high.gguf"
 ]
