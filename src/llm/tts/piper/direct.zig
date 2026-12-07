@@ -1,5 +1,5 @@
-//! Direct stride-1 convolution for the encoder, the duration predictor and
-//! the flow's 1x1 layers, with F32 weights packed once at load:
+//! Direct stride-1 convolution for the encoder, duration predictor, flow's
+//! 1x1 layers and wide decoder kernels, with F32 weights packed once at load:
 //! [out / lanes][kernel][in][lanes]. The inner loop broadcasts each input
 //! value against two vectors of weights, as Kokoro's tiled convolution
 //! does, without converting F16 weights on every step; the bias starts
@@ -22,7 +22,7 @@ const group_tiles = 8;
 /// Input channels in one panel: its weights take 16 KiB of L1.
 const panel = 256;
 
-var store: [40 * 1024 * 1024]u8 align(64) = undefined;
+var store: [64 * 1024 * 1024]u8 align(64) = undefined;
 var store_used: usize = 0;
 var cached: [192]struct { source: usize, w: []const f32 } = undefined;
 var cached_len: usize = 0;

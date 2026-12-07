@@ -69,9 +69,14 @@ pub const Voice = struct {
         // The rest runs on the direct convolution with F32 weights.
         direct.reset();
         for (v.model.storage[0..v.model.len]) |tensor| {
-            if (std.mem.startsWith(u8, tensor.name, "dec.") or std.mem.startsWith(u8, tensor.name, "flow.")) try winograd.prepare(tensor);
+            const decoder = std.mem.startsWith(u8, tensor.name, "dec.");
+            if (decoder or std.mem.startsWith(u8, tensor.name, "flow.")) try winograd.prepare(tensor);
             const spatial_flow = std.mem.startsWith(u8, tensor.name, "flow.") and tensor.rank == 3 and winograd.handles(tensor.shape[1], tensor.shape[0], tensor.shape[2]);
-            if (!std.mem.startsWith(u8, tensor.name, "dec.") and !spatial_flow) try direct.prepare(tensor);
+            // Wide residual kernels and two-tap upsampling phases need F32
+            // packing too: Wasm otherwise converts F16 in every inner loop.
+            const direct_decoder = decoder and tensor.rank == 3 and
+                !winograd.handles(tensor.shape[1], tensor.shape[0], tensor.shape[2]);
+            if ((!decoder and !spatial_flow) or direct_decoder) try direct.prepare(tensor);
         }
     }
 
@@ -589,7 +594,7 @@ fn upsample(o: Ops, x: Matrix, prefix: []const u8) !Matrix {
     for (0..stride) |r| {
         const saved = o.mark();
         defer o.rewind(saved);
-        const rows = try o.conv(x, try key(&name, "{s}.phase.{d}", .{ prefix, r }), 1, 1, 1, true);
+        const rows = try direct.conv(o, x, try key(&name, "{s}.phase.{d}", .{ prefix, r }), 1, 1);
         if (rows.rows != x.rows + 1 or rows.cols != out) return error.InvalidWeightShape;
         vector.interleave(y, rows, stride, r, @intFromBool(r + stride / 2 >= stride));
     }
@@ -777,10 +782,10 @@ fn resblock(o: Ops, x: Matrix, activated: Matrix, index: usize, dilations: [2]us
 }
 
 /// A stride-1 convolution with bias: Winograd for the kernels it takes,
-/// Kokoro's tiled convolution otherwise.
+/// packed F32 direct convolution otherwise.
 fn spatial(o: Ops, x: Matrix, prefix: []const u8, pad: usize, dilation: usize) !Matrix {
     const w = try o.tensor("{s}.weight", .{prefix});
-    if (!winograd.handles(w.shape[1], w.shape[0], w.shape[2])) return o.conv(x, prefix, 1, pad, dilation, true);
+    if (!winograd.handles(w.shape[1], w.shape[0], w.shape[2])) return direct.conv(o, x, prefix, pad, dilation);
     return winograd.conv(o, x, w, try o.biasOf(prefix, w.shape[2]), pad, dilation);
 }
 
