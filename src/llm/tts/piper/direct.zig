@@ -5,11 +5,11 @@
 //! does, without converting F16 weights on every step; the bias starts
 //! the sums.
 const std = @import("std");
-const madd = @import("../../../compute/madd.untool.zig");
-const gguf = @import("gguf.untool.zig");
-const ops = @import("ops.untool.zig");
-const parallel = @import("../../../compute/parallel.untool.zig");
-const cpu = @import("../../../arch.untool.zig").cpu;
+const madd = @import("../../../compute/madd.zig");
+const gguf = @import("gguf.zig");
+const ops = @import("ops.zig");
+const parallel = @import("../../../compute/parallel.zig");
+const cpu = @import("../../../arch.zig").cpu;
 const Matrix = ops.Matrix;
 
 const width = 8;

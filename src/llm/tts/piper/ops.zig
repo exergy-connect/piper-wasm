@@ -1,9 +1,9 @@
 const std = @import("std");
-const madd = @import("../../../compute/madd.untool.zig");
-const ggml = @import("../../../compute/ggml/core.untool.zig");
-const gguf = @import("gguf.untool.zig");
-const cpu = @import("../../../arch.untool.zig").cpu;
-const parallel = @import("../../../compute/parallel.untool.zig");
+const madd = @import("../../../compute/madd.zig");
+const ggml = @import("../../../compute/ggml/core.zig");
+const gguf = @import("gguf.zig");
+const cpu = @import("../../../arch.zig").cpu;
+const parallel = @import("../../../compute/parallel.zig");
 
 /// Output rows one core multiplies together (ggml.mulMatF16 blocks by four).
 const rows_per_chunk = 4;

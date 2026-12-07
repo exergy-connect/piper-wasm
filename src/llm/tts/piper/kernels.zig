@@ -2,10 +2,10 @@
 //! and self-attention, split over the cores (compute/parallel). Every item
 //! writes its own outputs, so results do not depend on the split.
 const std = @import("std");
-const madd = @import("../../../compute/madd.untool.zig");
-const ops = @import("ops.untool.zig");
-const parallel = @import("../../../compute/parallel.untool.zig");
-const cpu = @import("../../../arch.untool.zig").cpu;
+const madd = @import("../../../compute/madd.zig");
+const ops = @import("ops.zig");
+const parallel = @import("../../../compute/parallel.zig");
+const cpu = @import("../../../arch.zig").cpu;
 const Matrix = ops.Matrix;
 
 const width = 8;

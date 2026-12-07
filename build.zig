@@ -4,7 +4,7 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{
         .name = "piper",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/piper_wasm.untool.zig"),
+            .root_source_file = b.path("src/piper_wasm.zig"),
             .target = b.resolveTargetQuery(.{
                 .cpu_arch = .wasm32,
                 .os_tag = .freestanding,

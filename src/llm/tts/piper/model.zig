@@ -7,13 +7,13 @@
 //! flows over noise) -> frames of the prior -> coupling flows in reverse ->
 //! decoder upsampling by the hop length.
 const std = @import("std");
-const gguf = @import("gguf.untool.zig");
-const kernels = @import("ops.untool.zig");
-const vector = @import("kernels.untool.zig");
-const winograd = @import("winograd.untool.zig");
-const direct = @import("direct.untool.zig");
-pub const phonemes = @import("phonemes.untool.zig");
-const cpu = @import("../../../arch.untool.zig").cpu;
+const gguf = @import("gguf.zig");
+const kernels = @import("ops.zig");
+const vector = @import("kernels.zig");
+const winograd = @import("winograd.zig");
+const direct = @import("direct.zig");
+pub const phonemes = @import("phonemes.zig");
+const cpu = @import("../../../arch.zig").cpu;
 const Matrix = kernels.Matrix;
 const Ops = kernels.Ops;
 

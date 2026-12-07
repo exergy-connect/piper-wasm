@@ -17,13 +17,13 @@
 //! result differs from the direct convolution by about 1e-5 of its range,
 //! twenty times less than the F16 weights' own rounding.
 const std = @import("std");
-const madd = @import("../../../compute/madd.untool.zig");
-const gguf = @import("gguf.untool.zig");
-const ops = @import("ops.untool.zig");
-const vector = @import("kernels.untool.zig");
-const parallel = @import("../../../compute/parallel.untool.zig");
-const smp = @import("../../../arch.untool.zig").smp;
-const cpu = @import("../../../arch.untool.zig").cpu;
+const madd = @import("../../../compute/madd.zig");
+const gguf = @import("gguf.zig");
+const ops = @import("ops.zig");
+const vector = @import("kernels.zig");
+const parallel = @import("../../../compute/parallel.zig");
+const smp = @import("../../../arch.zig").smp;
+const cpu = @import("../../../arch.zig").cpu;
 const Matrix = ops.Matrix;
 
 const width = 8;

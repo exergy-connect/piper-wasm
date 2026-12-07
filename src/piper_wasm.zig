@@ -1,6 +1,6 @@
 //! Synchronous IPA-to-PCM inference for a single voice per Wasm instance.
 const std = @import("std");
-const piper = @import("llm/tts/piper/model.untool.zig");
+const piper = @import("llm/tts/piper/model.zig");
 
 const Status = enum(u32) {
     ok,
