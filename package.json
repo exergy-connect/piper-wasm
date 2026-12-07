@@ -1,0 +1,7 @@
+{
+  "name": "piper-wasm-demo",
+  "private": true,
+  "dependencies": {
+    "@spelling-creator/spellophone": "0.2.1"
+  }
+}

@@ -1,0 +1,45 @@
+# Piper Wasm
+
+Piper voice inference in the browser using the Zig VITS implementation from
+[micro-root](https://github.com/exergy-connect/micro-root). The demo accepts
+plain text or IPA. Phonemization and synthesis run locally in a Web Worker.
+
+## Run the demo
+
+Serve the checked-in assets over HTTP:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
+Italian Paola and US English LJSpeech are included. Select **Other file...**
+to use another converted single-speaker Piper GGUF voice. The browser needs
+WebAssembly SIMD and about 400 MiB of linear memory for the inference module.
+
+For GitHub Pages, publish the `/docs` folder on `main`.
+
+## Rebuild
+
+Use Zig 0.17.1 and Node.js 24 or later:
+
+```sh
+zig build --prefix docs
+npm ci
+./tools/copy-phonemizer.sh
+```
+
+The [Piper converter](src/llm/tts/piper/convert.py) uses Python 3.11 or later
+with `onnx`, `numpy`, and `gguf`. Pass a supported ONNX file with its
+`.onnx.json` next to it, plus the destination GGUF path. The converter checks
+the source model's SHA-256. When adding a bundled voice, list its filename in
+[the voice manifest](docs/voices/index.json).
+
+## Third-party resources
+
+- The demo's eSpeak NG Wasm runtime and language data come from
+  [Spellophone v0.2.1](https://github.com/Spelling-Creator/spellophone/tree/v0.2.1).
+  See its [license](docs/spellophone/LICENSE) and [corresponding source and build scripts](https://github.com/Spelling-Creator/spellophone/tree/6d51a872d54a773e4969d7130fdaed665b2d6d18).
+- The GGUF files convert Piper's [LJSpeech Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
+  and [Paola Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/paola/medium/MODEL_CARD)
+  voices. See their model cards for training and dataset attribution.

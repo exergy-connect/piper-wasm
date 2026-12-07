@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Pack a Piper VITS voice (ONNX and its .onnx.json) as GGUF for micro-root."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+import onnx
+from gguf import GGUFWriter
+from onnx import numpy_helper
+
+# SHA-256 of the ONNX files this converter was checked against.
+VOICES = {
+    "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20": "it_IT-paola-medium",
+    "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22": "en_US-ljspeech-medium",
+}
+MODULES = ("enc_p.", "dp.", "flow.", "dec.")
+# The ONNX export folds exp(-logs) of the duration predictor's affine flow.
+FOLDED = {"/dp/flows.0/Exp_output_0": "dp.flows.0.inverse_scale"}
+
+
+def module_path(node):
+    """'/flow/flows.6/enc/in_layers.0/Conv' -> 'flow.flows.6.enc.in_layers.0'."""
+    parts = node.name.strip("/").split("/")
+    return ".".join(parts[:-1])
+
+
+def tensor_names(graph):
+    """Map initializer names to module names; the export leaves weight-norm folds anonymous."""
+    names = {}
+    for node in graph.node:
+        if node.op_type in ("Conv", "ConvTranspose"):
+            for index, suffix in ((1, "weight"), (2, "bias")):
+                if index < len(node.input) and node.input[index]:
+                    names[node.input[index]] = f"{module_path(node)}.{suffix}"
+        elif node.op_type == "Gather" and node.name == "/enc_p/emb/Gather":
+            names[node.input[0]] = "enc_p.emb.weight"
+    return names
+
+
+def prepare(name, array, depthwise):
+    """Lay a tensor out the way the engine reads it; large weights as F16."""
+    if name in depthwise:
+        # Depthwise convolution [channels, 1, kernel] -> [channels, kernel].
+        return array[:, 0, :].astype(np.float32)
+    if array.ndim == 3 and name.endswith(".weight"):
+        # Convolution [output, input, kernel] -> [output, kernel, input].
+        return np.ascontiguousarray(array.transpose(0, 2, 1).astype(np.float16))
+    if array.ndim == 3:
+        # Relative position embeddings [1, 2 * window + 1, channels].
+        array = array[0]
+    elif array.ndim == 2 and array.shape[1] == 1:
+        array = array[:, 0]
+    return np.ascontiguousarray(array.astype(np.float32))
+
+
+def upsampling_phases(prefix, weight, bias):
+    """A transposed convolution with stride s and kernel 2s as s two-tap
+    convolutions, one per output phase r: output row q * s + r is row q (or
+    q + 1 when r + s / 2 >= s) of phase r's convolution with padding 1.
+
+    Input row i reaches output row i * s + k - s / 2 through tap k, so phase r
+    takes taps c + s and c (c = r + s / 2 < s) from input rows q - 1 and q, or
+    taps c and c - s (c >= s) from rows q and q + 1.
+    """
+    _, _, kernel = weight.shape
+    stride = kernel // 2
+    if kernel != 2 * stride or stride % 2:
+        raise ValueError(f"{prefix}: expected a kernel of twice an even stride")
+    for r in range(stride):
+        c = r + stride // 2
+        taps = (c + stride, c) if c < stride else (c, c - stride)
+        # [input, output] per tap -> [output, tap, input].
+        phase = np.stack([weight[:, :, k].T for k in taps], axis=1)
+        yield f"{prefix}.phase.{r}.weight", np.ascontiguousarray(phase.astype(np.float16))
+        yield f"{prefix}.phase.{r}.bias", bias.astype(np.float32)
+
+
+def phoneme_map(config):
+    """'<id>\\t<symbol>' lines; multi-symbol entries only for the voice's vowel clusters."""
+    clusters = {"".join(cluster) for cluster in config.get("vowel_clusters", [])}
+    lines = []
+    for symbol, ids in config["phoneme_id_map"].items():
+        if len(ids) != 1 or not 0 <= ids[0] < config["num_symbols"] or "\n" in symbol:
+            raise ValueError(f"unsupported phoneme id map entry {symbol!r}")
+        if len(symbol) > 1 and symbol not in clusters:
+            continue
+        lines.append(f"{ids[0]}\t{symbol}")
+    return "\n".join(lines)
+
+
+def convert(model_path, output):
+    with model_path.open("rb") as source:
+        voice = VOICES.get(hashlib.file_digest(source, "sha256").hexdigest())
+    if voice is None:
+        raise ValueError("ONNX SHA-256 does not match a known Piper voice")
+    config = json.loads(Path(f"{model_path}.json").read_text(encoding="utf-8"))
+    if config.get("num_speakers", 1) != 1 or config.get("phoneme_type") != "espeak":
+        raise ValueError("expected a single-speaker eSpeak voice")
+    graph = onnx.load(model_path).graph
+    names = tensor_names(graph)
+    depthwise = {
+        names[node.input[1]] for node in graph.node
+        if node.op_type == "Conv" and any(a.name == "group" and a.i > 1 for a in node.attribute)
+    }
+    tensors = {}
+    raw = {}
+    for initializer in graph.initializer:
+        name = FOLDED.get(initializer.name) or names.get(initializer.name, initializer.name)
+        if not name.startswith(MODULES):
+            continue
+        raw[name] = initializer
+        array = numpy_helper.to_array(initializer)
+        if array.dtype != np.float32:
+            raise ValueError(f"{name}: expected float32")
+        tensors[name] = prepare(name, array, depthwise)
+    # Some exports leave the affine flow's Exp in the graph. Evaluate it
+    # here so inference receives the same inverse scale in both cases.
+    if "dp.flows.0.inverse_scale" not in tensors:
+        initializers = {initializer.name: initializer for initializer in graph.initializer}
+        for node in graph.node:
+            if node.op_type == "Exp" and list(node.output) == ["/dp/flows.0/Exp_output_0"]:
+                exponent = numpy_helper.to_array(initializers[node.input[0]])
+                if exponent.dtype != np.float32 or exponent.size != 2:
+                    raise ValueError("expected two float32 affine-flow exponents")
+                tensors["dp.flows.0.inverse_scale"] = np.exp(exponent).reshape(2)
+                break
+        else:
+            raise ValueError("missing duration predictor inverse scale")
+    for prefix in sorted({name.rsplit(".", 1)[0] for name in tensors if name.startswith("dec.ups.")}):
+        weight = numpy_helper.to_array(raw[prefix + ".weight"])
+        bias = tensors.pop(prefix + ".bias")
+        del tensors[prefix + ".weight"]
+        tensors.update(upsampling_phases(prefix, weight, bias))
+    if len(tensors) < 300:
+        raise ValueError(f"only {len(tensors)} weights found")
+    inference = config["inference"]
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as directory:
+        staged = Path(directory) / output.name
+        writer = GGUFWriter(staged, arch="piper")
+        try:
+            writer.add_string("piper.version", "2")
+            writer.add_string("general.name", voice)
+            writer.add_string("piper.espeak-voice", config["espeak"]["voice"])
+            writer.add_string("piper.sample-rate", str(config["audio"]["sample_rate"]))
+            writer.add_string("piper.noise-scale", str(inference["noise_scale"]))
+            writer.add_string("piper.length-scale", str(inference["length_scale"]))
+            writer.add_string("piper.noise-w", str(inference["noise_w"]))
+            writer.add_string("piper.phonemes", phoneme_map(config))
+            for name in sorted(tensors):
+                writer.add_tensor(name, tensors[name])
+            writer.write_header_to_file()
+            writer.write_kv_data_to_file()
+            writer.write_tensors_to_file()
+        finally:
+            writer.close()
+        staged.replace(output)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=Path, help="the voice's .onnx file, with its .onnx.json beside it")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    try:
+        convert(args.model, args.output)
+    except (OSError, ValueError, KeyError) as error:
+        parser.exit(1, f"Conversion failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piper Wasm</title>
+<style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; }
+    main { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; display: grid; gap: 1rem; }
+    h1 { margin: 0; }
+    .row { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .row label { flex: 1 1 12rem; }
+    label { display: grid; gap: .4rem; font-weight: 600; }
+    input, select, textarea, button { font: inherit; }
+    select { padding: .4rem; }
+    textarea { padding: .6rem; resize: vertical; }
+    .actions { display: flex; gap: 1rem; align-items: center; }
+    button { padding: .6rem 1.2rem; }
+    #status { margin: 0; min-height: 1.5em; }
+    #status.error { color: #c33; }
+    #download[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+    <h1>Piper Wasm</h1>
+    <div class="row">
+        <label>
+            Voice
+            <select id="voice"></select>
+        </label>
+        <label>
+            Input
+            <select id="format">
+                <option value="text">Plain text</option>
+                <option value="ipa">IPA</option>
+            </select>
+        </label>
+    </div>
+    <input id="voice-file" type="file" accept=".gguf" hidden>
+    <label>
+        Text to speak
+        <textarea id="text" rows="6" placeholder="Type something, then press Speak" autofocus></textarea>
+    </label>
+    <div class="actions">
+        <button id="speak" type="button">Speak</button>
+        <button id="stop" type="button" disabled>Stop</button>
+        <button id="replay" type="button" disabled>Replay</button>
+        <a id="download" download="piper.wav" hidden>Download WAV</a>
+    </div>
+    <p>Pressing Speak again queues the new text.</p>
+    <p id="status" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+    const voiceSelect = document.querySelector("#voice");
+    const voiceFile = document.querySelector("#voice-file");
+    const format = document.querySelector("#format");
+    const text = document.querySelector("#text");
+    const speakButton = document.querySelector("#speak");
+    const stopButton = document.querySelector("#stop");
+    const status = document.querySelector("#status");
+    const replayButton = document.querySelector("#replay");
+    const download = document.querySelector("#download");
+
+    const otherFile = "\u0000file";
+    const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+    const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* optional */ } };
+
+    let worker;
+    let ready = false;
+    let busy = false;
+    let pickedFile;
+
+    // Streamed playback: sentences are queued back to back as they arrive.
+    const pauseSeconds = 0.15;
+    let context;
+    let request = 0;
+    // Requests up to this one were stopped; their late chunks are dropped.
+    let stopped = 0;
+    let pending = 0;
+    let playAt = 0;
+    const firstSound = new Map();
+    // Each request's sentences, kept for Replay once it is complete.
+    const chunks = new Map();
+    let lastSpeech = [];
+    let sources = [];
+
+    function show(message, error = false) {
+        status.textContent = message;
+        status.classList.toggle("error", error);
+    }
+
+    // Speak stays available while speaking: a new request queues after the
+    // current speech. Only Stop or a voice change cuts speech off.
+    function setBusy(value) {
+        busy = value;
+        speakButton.disabled = !ready;
+        updateStop();
+    }
+
+    function updateStop() {
+        const idle = pending === 0 && sources.length === 0;
+        stopButton.disabled = idle;
+    }
+
+    function voiceLabel(name) {
+        const match = /^piper-([a-z]{2,3}_[A-Z]{2})-(.+)-(x_low|low|medium|high)\.gguf$/.exec(name);
+        return match ? `${match[2]} (${match[1]}, ${match[3]})` : name.replace(/^piper-|\.gguf$/g, "");
+    }
+
+    async function listVoices() {
+        const response = await fetch("./voices/index.json");
+        if (!response.ok) throw new Error(`Could not load the voice list (HTTP ${response.status})`);
+        const names = await response.json();
+        return names.filter((name) => /^piper-[a-zA-Z0-9_-]+\.gguf$/.test(name));
+    }
+
+    async function cachedFile() {
+        try {
+            const db = await openCache();
+            return await new Promise((resolve, reject) => {
+                const request = db.transaction("voices").objectStore("voices").get("selected");
+                request.onsuccess = () => resolve(request.result instanceof File ? request.result : undefined);
+                request.onerror = () => reject(request.error);
+            });
+        } catch {
+            return undefined;
+        }
+    }
+
+    async function cacheFile(file) {
+        try {
+            const db = await openCache();
+            await new Promise((resolve, reject) => {
+                const transaction = db.transaction("voices", "readwrite");
+                transaction.oncomplete = resolve;
+                transaction.onabort = () => reject(transaction.error);
+                transaction.objectStore("voices").put(file, "selected");
+            });
+        } catch {
+            // The picked file still works until the page closes.
+        }
+    }
+
+    function openCache() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open("piper-demo", 1);
+            request.onupgradeneeded = () => request.result.createObjectStore("voices");
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+
+    function fileOption(file) {
+        let option = voiceSelect.querySelector("option[data-file]");
+        if (!option) {
+            option = new Option();
+            option.dataset.file = "";
+            voiceSelect.insertBefore(option, voiceSelect.querySelector(`option[value="${otherFile}"]`));
+        }
+        option.value = `file:${file.name}`;
+        option.textContent = `${voiceLabel(file.name)} (file)`;
+        return option;
+    }
+
+    // Start a worker for the selected voice and load everything it needs,
+    // so the first Speak only synthesizes.
+    function loadVoice() {
+        const value = voiceSelect.value;
+        const voice = value.startsWith("file:") ? pickedFile : new URL(`./voices/${value}`, location.href).href;
+        if (!voice) return;
+        store("piper-demo-voice", value);
+        worker?.terminate();
+        // The old worker's unfinished requests end with it.
+        pending = 0;
+        ready = false;
+        setBusy(false);
+        stopPlayback();
+        show(`Loading ${voiceSelect.selectedOptions[0].textContent}...`);
+        worker = new Worker("./piper-demo-worker.mjs", { type: "module" });
+        const current = worker;
+        worker.onmessage = ({ data }) => {
+            if (worker !== current) return;
+            if (data.error) {
+                if (data.id) pending -= 1;
+                setBusy(pending > 0);
+                show(data.error, true);
+                return;
+            }
+            if (data.type === "ready") {
+                ready = true;
+                setBusy(false);
+                if (!data.espeak && format.value === "text") format.value = "ipa";
+                show(`Ready: ${data.sampleRate.toLocaleString()} Hz${data.espeak ? `, eSpeak ${data.espeak}` : ", IPA input only"}.`);
+                return;
+            }
+            if (data.type === "chunk") {
+                if (data.id <= stopped) return;
+                if (!firstSound.has(data.id)) firstSound.set(data.id, data.ms);
+                if (!chunks.has(data.id)) chunks.set(data.id, []);
+                chunks.get(data.id).push(data);
+                queueChunk(data.pcm, data.sampleRate);
+                show("Speaking...");
+                return;
+            }
+            pending -= 1;
+            setBusy(pending > 0);
+            const parts = chunks.get(data.id) ?? [];
+            chunks.delete(data.id);
+            if (data.id <= stopped) return;
+            lastSpeech = parts;
+            replayButton.disabled = lastSpeech.length === 0;
+            keepWav(data.wav);
+            const speed = data.seconds * 1000 / Math.max(data.ms, 1);
+            const first = firstSound.get(data.id) ?? data.ms;
+            firstSound.delete(data.id);
+            show(`${data.seconds.toFixed(2)} s of audio in ${data.ms.toLocaleString()} ms (${speed.toFixed(1)}x real time), first sound after ${first.toLocaleString()} ms.`);
+        };
+        worker.onerror = (event) => {
+            if (worker !== current) return;
+            event.preventDefault();
+            ready = false;
+            setBusy(false);
+            show("Could not start Piper. Serve the demo and its Wasm files over HTTP.", true);
+        };
+        worker.postMessage({ type: "load", voice });
+    }
+
+    function stopPlayback() {
+        stopped = request;
+        for (const source of sources) source.stop();
+        sources = [];
+        playAt = 0;
+        chunks.clear();
+        updateStop();
+    }
+
+    function queueChunk(pcm, sampleRate) {
+        const buffer = context.createBuffer(1, pcm.length, sampleRate);
+        buffer.copyToChannel(pcm, 0);
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        // Leave 50 ms to schedule; a later sentence waits for the one before.
+        const at = Math.max(context.currentTime + 0.05, playAt);
+        source.start(at);
+        source.onended = () => {
+            sources = sources.filter((s) => s !== source);
+            updateStop();
+        };
+        sources.push(source);
+        updateStop();
+        playAt = at + buffer.duration + pauseSeconds;
+    }
+
+    function keepWav(wav) {
+        if (download.href) URL.revokeObjectURL(download.href);
+        download.href = URL.createObjectURL(wav);
+        download.hidden = false;
+    }
+
+    function speak() {
+        if (!ready) {
+            show(worker ? "Still loading the voice..." : "Choose a voice first.", !worker);
+            return;
+        }
+        if (!text.value.trim()) {
+            show("Type something to speak.", true);
+            text.focus();
+            return;
+        }
+        // Create and resume audio from the user's button activation.
+        context ??= new AudioContext();
+        context.resume();
+        request += 1;
+        pending += 1;
+        setBusy(true);
+        show(sources.length ? "Queued after the current speech..." : "Synthesizing...");
+        worker.postMessage({ type: "speak", id: request, format: format.value, text: text.value });
+    }
+
+    speakButton.addEventListener("click", speak);
+    replayButton.addEventListener("click", () => {
+        context.resume();
+        stopPlayback();
+        for (const part of lastSpeech) queueChunk(part.pcm, part.sampleRate);
+        show("Replaying...");
+    });
+    stopButton.addEventListener("click", () => {
+        stopPlayback();
+        show("Stopped.");
+    });
+    text.addEventListener("input", () => store("piper-demo-text", text.value));
+    format.addEventListener("change", () => store("piper-demo-format", format.value));
+
+    let previousVoice;
+    voiceSelect.addEventListener("focus", () => { previousVoice = voiceSelect.value; });
+    voiceSelect.addEventListener("change", () => {
+        if (voiceSelect.value === otherFile) {
+            voiceSelect.value = previousVoice ?? "";
+            voiceFile.click();
+            return;
+        }
+        previousVoice = voiceSelect.value;
+        loadVoice();
+    });
+    voiceFile.addEventListener("change", () => {
+        const file = voiceFile.files[0];
+        voiceFile.value = "";
+        if (!file) return;
+        pickedFile = file;
+        voiceSelect.value = fileOption(file).value;
+        previousVoice = voiceSelect.value;
+        cacheFile(file);
+        loadVoice();
+    });
+
+    text.value = stored("piper-demo-text") ?? "";
+    format.value = stored("piper-demo-format") === "ipa" ? "ipa" : "text";
+    setBusy(false);
+
+    const [names, file] = await Promise.all([
+        listVoices().catch((error) => {
+            console.error(error);
+            return [];
+        }),
+        cachedFile(),
+    ]);
+    for (const name of names) voiceSelect.add(new Option(voiceLabel(name), name));
+    voiceSelect.add(new Option("Other file...", otherFile));
+    if (file) {
+        pickedFile = file;
+        fileOption(file);
+    }
+    const saved = stored("piper-demo-voice");
+    const options = [...voiceSelect.options].map((option) => option.value);
+    // Without a saved choice, start with the engine's default voice.
+    const fallback = "piper-it_IT-paola-medium.gguf";
+    const initial = [saved, fallback].find((value) => options.includes(value)) ??
+        options.find((value) => value !== otherFile);
+    if (initial) {
+        voiceSelect.value = initial;
+        previousVoice = initial;
+        loadVoice();
+    } else {
+        voiceSelect.value = "";
+        show("No voices found next to the page. Choose a converted Piper GGUF with Other file...");
+    }
+</script>
+</body>
+</html>
