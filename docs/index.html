@@ -19,7 +19,8 @@
     button { padding: .6rem 1.2rem; }
     #status { margin: 0; min-height: 1.5em; }
     #status.error { color: #c33; }
-    #download[hidden] { display: none; }
+    #download[hidden], #player[hidden] { display: none; }
+    #player { width: 100%; }
 </style>
 </head>
 <body>
@@ -53,7 +54,8 @@
         <button id="replay" type="button" disabled>Replay</button>
         <a id="download" download="piper.wav" hidden>Download WAV</a>
     </div>
-    <p>Pressing Speak again queues the new text.</p>
+    <audio id="player" controls preload="metadata" hidden aria-label="Generated speech"></audio>
+    <p>Pressing Speak again queues the new text. You can also play the completed WAV using the audio controls.</p>
     <p id="status" role="status" aria-live="polite"></p>
 </main>
 <script type="module">
@@ -70,6 +72,13 @@
     const status = document.querySelector("#status");
     const replayButton = document.querySelector("#replay");
     const download = document.querySelector("#download");
+    const player = document.querySelector("#player");
+
+    // iOS otherwise treats Web Audio as ambient sound, which the silent
+    // switch can mute even while the context reports that it is running.
+    try {
+        if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch { /* Optional API; native WAV controls remain available. */ }
 
     const otherFile = "\u0000file";
     const stored = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -116,7 +125,7 @@
     }
 
     function updateStop() {
-        const idle = pending === 0 && sources.length === 0;
+        const idle = pending === 0 && sources.length === 0 && player.paused;
         stopButton.disabled = idle;
     }
 
@@ -299,6 +308,7 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
     }
 
     function stopPlayback() {
+        player.pause();
         stopped = request;
         for (const source of sources) source.stop();
         sources = [];
@@ -310,6 +320,7 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
     }
 
     function queueChunk(pcm, sampleRate) {
+        if (!context || context.state === "closed" || !player.paused) return;
         const buffer = context.createBuffer(1, pcm.length, sampleRate);
         buffer.copyToChannel(pcm, 0);
         const source = context.createBufferSource();
@@ -331,7 +342,31 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
         if (download.href) URL.revokeObjectURL(download.href);
         download.href = URL.createObjectURL(wav);
         download.hidden = false;
+        player.src = download.href;
+        player.hidden = false;
         return download.href;
+    }
+
+    function startPlayback() {
+        player.pause();
+        try {
+            if (!context || context.state === "closed") context = new AudioContext();
+            // Start a silent source during the tap, before synthesis yields to
+            // the worker. Safari can require this to unlock buffered audio.
+            const source = context.createBufferSource();
+            source.buffer = context.createBuffer(1, 1, context.sampleRate);
+            source.connect(context.destination);
+            source.onended = () => source.disconnect();
+            source.start();
+            context.resume().catch(playbackFailed);
+        } catch (error) {
+            playbackFailed(error);
+        }
+    }
+
+    function playbackFailed(error) {
+        console.warn("Audio playback failed", error);
+        show("Playback could not start. Use the audio controls when the WAV is ready.", true);
     }
 
     function speak() {
@@ -345,8 +380,7 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
             return;
         }
         // Create and resume audio from the user's button activation.
-        context ??= new AudioContext();
-        context.resume();
+        startPlayback();
         submitSpeech(text.value, format.value, Number(speedControl.value));
     }
 
@@ -385,12 +419,20 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
 
     speakButton.addEventListener("click", speak);
     replayButton.addEventListener("click", () => {
-        context ??= new AudioContext();
-        context.resume();
+        startPlayback();
         stopPlayback();
         for (const part of lastSpeech) queueChunk(part.pcm, part.sampleRate);
         show("Replaying...");
     });
+    player.addEventListener("play", () => {
+        // Native playback and streamed playback must not overlap.
+        for (const source of sources) source.stop();
+        sources = [];
+        playAt = 0;
+        updateStop();
+    });
+    player.addEventListener("pause", updateStop);
+    player.addEventListener("ended", updateStop);
     stopButton.addEventListener("click", () => {
         stopPlayback();
         show("Stopped.");
