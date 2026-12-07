@@ -49,9 +49,9 @@ pub const Model = struct {
     metadata: [16][2][]const u8 = undefined,
     metadata_len: usize = 0,
 
-    /// Kokoro v1.0 weights, as written by kokoro/convert.py.
+    /// Piper v2 weights, as written by convert.py.
     pub fn load(model: *Model, data: []const u8) !void {
-        return model.loadArchitecture(data, "kokoro", "1.0");
+        return model.loadArchitecture(data, "piper", "2");
     }
 
     /// Weights whose general.architecture is `architecture` and whose

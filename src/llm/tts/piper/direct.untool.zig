@@ -6,8 +6,8 @@
 //! the sums.
 const std = @import("std");
 const madd = @import("../../../compute/madd.untool.zig");
-const gguf = @import("../kokoro/gguf.untool.zig");
-const ops = @import("../kokoro/ops.untool.zig");
+const gguf = @import("gguf.untool.zig");
+const ops = @import("ops.untool.zig");
 const parallel = @import("../../../compute/parallel.untool.zig");
 const cpu = @import("../../../arch.untool.zig").cpu;
 const Matrix = ops.Matrix;

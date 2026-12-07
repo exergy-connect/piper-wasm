@@ -18,8 +18,8 @@
 //! twenty times less than the F16 weights' own rounding.
 const std = @import("std");
 const madd = @import("../../../compute/madd.untool.zig");
-const gguf = @import("../kokoro/gguf.untool.zig");
-const ops = @import("../kokoro/ops.untool.zig");
+const gguf = @import("gguf.untool.zig");
+const ops = @import("ops.untool.zig");
 const vector = @import("kernels.untool.zig");
 const parallel = @import("../../../compute/parallel.untool.zig");
 const smp = @import("../../../arch.untool.zig").smp;

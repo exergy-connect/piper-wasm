@@ -7,8 +7,8 @@
 //! flows over noise) -> frames of the prior -> coupling flows in reverse ->
 //! decoder upsampling by the hop length.
 const std = @import("std");
-const gguf = @import("../kokoro/gguf.untool.zig");
-const kernels = @import("../kokoro/ops.untool.zig");
+const gguf = @import("gguf.untool.zig");
+const kernels = @import("ops.untool.zig");
 const vector = @import("kernels.untool.zig");
 const winograd = @import("winograd.untool.zig");
 const direct = @import("direct.untool.zig");
