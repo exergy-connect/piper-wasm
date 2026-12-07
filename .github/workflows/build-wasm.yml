@@ -2,7 +2,13 @@ name: Build WASM
 
 on:
   push:
+    paths: &wasm_paths
+      - 'src/**'
+      - 'build.zig'
+      - 'build.zig.zon'
+      - '.github/workflows/build-wasm.yml'
   pull_request:
+    paths: *wasm_paths
   workflow_dispatch:
 
 permissions:
