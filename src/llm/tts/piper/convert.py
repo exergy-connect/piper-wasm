@@ -15,6 +15,7 @@ from onnx import numpy_helper
 # SHA-256 of the ONNX files this converter was checked against.
 VOICES = {
     "5cd711846720e261c2a176f6924c198a7424d0a75dd4b0a5357a5fb9cb739285": "fr_FR-gilles-low",
+    "0ed223f78466917f2bae05ee90096ce69ab1fdeb251f55590d0e7422d234e162": "fr_FR-mls_1840-medium",
     "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef": "fr_FR-siwis-medium",
     "7462fbdf03727fb4c0c161286ad538fe6436b7e4b1c3059ef52930032475955f": "it_IT-serena-high",
     "f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20": "it_IT-paola-medium",
@@ -22,7 +23,10 @@ VOICES = {
 }
 MODULES = ("enc_p.", "dp.", "flow.", "dec.")
 # The ONNX export folds exp(-logs) of the duration predictor's affine flow.
-FOLDED = {"/dp/flows.0/Exp_output_0": "dp.flows.0.inverse_scale"}
+FOLDED = {
+    "/dp/flows.0/Exp_output_0": "dp.flows.0.inverse_scale",
+    "onnx::Mul_7227": "dp.flows.0.inverse_scale",  # MLS Medium
+}
 
 
 def module_path(node):
@@ -36,12 +40,35 @@ def tensor_names(graph):
     names = {}
     for node in graph.node:
         if node.op_type in ("Conv", "ConvTranspose"):
+            prefix = module_path(node)
+            # The MLS export keeps module names on biases after renaming nodes.
+            if not prefix and len(node.input) > 2 and node.input[2].endswith(".bias"):
+                prefix = node.input[2].removesuffix(".bias")
+            if not prefix:
+                continue
             for index, suffix in ((1, "weight"), (2, "bias")):
                 if index < len(node.input) and node.input[index]:
-                    names[node.input[index]] = f"{module_path(node)}.{suffix}"
+                    names[node.input[index]] = f"{prefix}.{suffix}"
         elif node.op_type == "Gather" and node.name == "/enc_p/emb/Gather":
             names[node.input[0]] = "enc_p.emb.weight"
     return names
+
+
+def fold_mls_speaker(weights, speaker):
+    """Fold the fixed speaker's 1x1 projections into existing convolution biases."""
+    for projection, target in (("dp.cond", "dp.pre"), ("dec.cond", "dec.conv_pre")):
+        weights[target + ".bias"] = weights[target + ".bias"] + (
+            weights.pop(projection + ".weight")[:, :, 0] @ speaker
+            + weights.pop(projection + ".bias")
+        )
+    for index in (0, 2, 4, 6):
+        prefix = f"flow.flows.{index}.enc"
+        projection = f"{prefix}.cond_layer"
+        condition = weights.pop(projection + ".weight")[:, :, 0] @ speaker
+        condition += weights.pop(projection + ".bias")
+        for layer, bias in enumerate(np.split(condition, 4)):
+            name = f"{prefix}.in_layers.{layer}.bias"
+            weights[name] = weights[name] + bias
 
 
 def prepare(name, array, depthwise):
@@ -101,26 +128,35 @@ def convert(model_path, output):
     if voice is None:
         raise ValueError("ONNX SHA-256 does not match a known Piper voice")
     config = json.loads(Path(f"{model_path}.json").read_text(encoding="utf-8"))
-    # Older Piper configs (including Gilles) omit the default phoneme type.
-    if config.get("num_speakers", 1) != 1 or config.get("phoneme_type", "espeak") != "espeak":
-        raise ValueError("expected a single-speaker eSpeak voice")
+    mls = voice == "fr_FR-mls_1840-medium"
+    expected_speakers = 125 if mls else 1
+    if config.get("num_speakers", 1) != expected_speakers or config.get("phoneme_type", "espeak") != "espeak":
+        raise ValueError(f"expected an eSpeak voice with {expected_speakers} speaker(s)")
+    if mls and config["speaker_id_map"]["1840"] != 0:
+        raise ValueError("expected MLS speaker 1840 at index 0")
     graph = onnx.load(model_path).graph
     names = tensor_names(graph)
     depthwise = {
-        names[node.input[1]] for node in graph.node
+        names.get(node.input[1], node.input[1]) for node in graph.node
         if node.op_type == "Conv" and any(a.name == "group" and a.i > 1 for a in node.attribute)
     }
-    tensors = {}
-    raw = {}
+    weights = {}
+    speaker = None
     for initializer in graph.initializer:
+        if mls and initializer.name == "emb_g.weight":
+            speaker = numpy_helper.to_array(initializer)[0]
         name = FOLDED.get(initializer.name) or names.get(initializer.name, initializer.name)
         if not name.startswith(MODULES):
             continue
-        raw[name] = initializer
         array = numpy_helper.to_array(initializer)
         if array.dtype != np.float32:
             raise ValueError(f"{name}: expected float32")
-        tensors[name] = prepare(name, array, depthwise)
+        weights[name] = array
+    if mls:
+        if speaker is None:
+            raise ValueError("missing MLS speaker embedding")
+        fold_mls_speaker(weights, speaker)
+    tensors = {name: prepare(name, array, depthwise) for name, array in weights.items()}
     # Some exports leave the affine flow's Exp in the graph. Evaluate it
     # here so inference receives the same inverse scale in both cases.
     if "dp.flows.0.inverse_scale" not in tensors:
@@ -135,7 +171,7 @@ def convert(model_path, output):
         else:
             raise ValueError("missing duration predictor inverse scale")
     for prefix in sorted({name.rsplit(".", 1)[0] for name in tensors if name.startswith("dec.ups.")}):
-        weight = numpy_helper.to_array(raw[prefix + ".weight"])
+        weight = weights[prefix + ".weight"]
         bias = tensors.pop(prefix + ".bias")
         del tensors[prefix + ".weight"]
         tensors.update(upsampling_phases(prefix, weight, bias))

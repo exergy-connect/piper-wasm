@@ -13,8 +13,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
 Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
-Italian Paola, Italian Serena High, US English LJSpeech, French Gilles (male,
-low quality), and French Siwis (female, medium quality) are included. Select **Other file...**
+Italian Paola, Italian Serena High, US English LJSpeech, French MLS speaker 1840
+(medium quality), and French Siwis (medium quality) are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
 WebAssembly SIMD and about 450 MiB of linear memory for the inference module.
 
@@ -53,12 +53,13 @@ the source model's SHA-256. When adding a bundled voice, list its filename in
   [Spellophone v0.2.1](https://github.com/Spelling-Creator/spellophone/tree/v0.2.1).
   See its [license](docs/spellophone/LICENSE) and [corresponding source and build scripts](https://github.com/Spelling-Creator/spellophone/tree/6d51a872d54a773e4969d7130fdaed665b2d6d18).
 - The GGUF files convert Piper's [LJSpeech Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
-  and [Paola Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/paola/medium/MODEL_CARD)
+  and [Paola Medium](docs/voices/piper-it_IT-paola-medium.MODEL_CARD)
   voices. See their model cards for training and dataset attribution.
 - [Serena High](https://huggingface.co/rhasspy/piper-voices/blob/main/it/it_IT/serena/high/MODEL_CARD)
   was trained on the Serena synthetic Italian dataset (CC-BY-4.0). Its
   [model card](docs/voices/piper-it_IT-serena-high.MODEL_CARD) is included.
-- French [Gilles Low](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/gilles/low/MODEL_CARD)
-  uses a CC0 dataset, and [Siwis Medium](https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/siwis/medium/MODEL_CARD)
-  uses the SIWIS French Speech Synthesis Database (CC-BY-4.0). Their model cards
-  are included in [docs/voices](docs/voices).
+- The bundled French voices use training datasets that permit commercial use
+  with attribution under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  [MLS 1840 Medium](docs/voices/piper-fr_FR-mls_1840-medium.MODEL_CARD) uses
+  Multilingual LibriSpeech. [Siwis Medium](docs/voices/piper-fr_FR-siwis-medium.MODEL_CARD)
+  uses the SIWIS French Speech Synthesis Database and the Hi-Fi TTS base.
