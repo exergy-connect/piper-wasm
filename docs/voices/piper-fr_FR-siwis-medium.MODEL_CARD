@@ -16,3 +16,17 @@ Finetuned from the U.S. English hifi_tts_92 base model (medium quality; the voic
 The 6 utterances longer than 15 seconds (of 9,763) were dropped from epoch 56 on, to allow a larger batch.
 
 Requires Piper 1.5 or higher.
+
+## Dataset attribution
+
+The SIWIS French Speech Synthesis Database by Junichi Yamagishi, Pierre-Edouard
+Honnet, Philip N. Garner, and Alexandros Lazaridis, University of Edinburgh.
+https://doi.org/10.7488/ds/1705
+
+The base model uses reader 92 (Cori Samuel) from the Hi-Fi Multi-Speaker English
+TTS Dataset by Evelina Bakhturina, Vitaly Lavrukhin, Boris Ginsburg, and Yang Zhang.
+https://www.openslr.org/109/
+
+Both datasets use CC BY 4.0. https://creativecommons.org/licenses/by/4.0/
+
+Piper Wasm converted the Piper ONNX weights to GGUF.

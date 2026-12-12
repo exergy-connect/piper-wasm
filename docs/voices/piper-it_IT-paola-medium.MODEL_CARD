@@ -1,0 +1,23 @@
+# Model card for Paola (medium)
+
+* Language: it_IT (Italian, Italy)
+* Speakers: 1
+* Sample rate: 22,050 Hz
+* Source: https://huggingface.co/rhasspy/piper-voices/blob/6b9cfaacb4fb2e02a9621227e3c1a48bec9710c3/it/it_IT/paola/medium/MODEL_CARD
+* Source ONNX SHA-256: f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20
+
+## Dataset attribution
+
+Paola's Italian recordings come from the Nabu Casa Voice Datasets and are
+released under CC0 1.0. https://github.com/OHF-Voice/voice-datasets/tree/master/it_IT/paola
+https://creativecommons.org/publicdomain/zero/1.0/
+
+## Training
+
+Piper fine-tuned Paola from the English hifi_tts_92 Medium base model, which
+uses reader 92 (Cori Samuel) from the Hi-Fi Multi-Speaker English TTS Dataset
+by Evelina Bakhturina, Vitaly Lavrukhin, Boris Ginsburg, and Yang Zhang.
+The base dataset is licensed under CC BY 4.0. https://www.openslr.org/109/
+https://creativecommons.org/licenses/by/4.0/
+
+Piper Wasm converted the ONNX weights to GGUF.
