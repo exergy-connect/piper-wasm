@@ -14,6 +14,7 @@ from onnx import numpy_helper
 
 # SHA-256 of the ONNX files this converter was checked against.
 VOICES = {
+    "d8cb69796fe2251d15d52f26db14cbfea133c756f0a243af31a15c76d61d18c7": "en_US-nikki-cain-medium",
     "5cd711846720e261c2a176f6924c198a7424d0a75dd4b0a5357a5fb9cb739285": "fr_FR-gilles-low",
     "0ed223f78466917f2bae05ee90096ce69ab1fdeb251f55590d0e7422d234e162": "fr_FR-mls_1840-medium",
     "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef": "fr_FR-siwis-medium",

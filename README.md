@@ -13,8 +13,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
 Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
-Italian Paola, Italian Serena High, US English LJSpeech, French MLS speaker 1840
-(medium quality), and French Siwis (medium quality) are included. Select **Other file...**
+Italian Paola, Italian Serena High, US English Nikki Cain and LJSpeech, French
+MLS speaker 1840 and Siwis (medium quality) are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
 WebAssembly SIMD and about 450 MiB of linear memory for the inference module.
 
@@ -63,3 +63,7 @@ the source model's SHA-256. When adding a bundled voice, list its filename in
   [MLS 1840 Medium](docs/voices/piper-fr_FR-mls_1840-medium.MODEL_CARD) uses
   Multilingual LibriSpeech. [Siwis Medium](docs/voices/piper-fr_FR-siwis-medium.MODEL_CARD)
   uses the SIWIS French Speech Synthesis Database and the Hi-Fi TTS base.
+- US English Nikki Cain is an early fine-tune checkpoint based on Nikki Cain's
+  LibriVox reading of *The Female American*. See its
+  [model card](docs/voices/piper-en_US-nikki-cain-medium.MODEL_CARD) for origin
+  and training details.

@@ -1,0 +1,25 @@
+# Model card for Nikki Cain (medium)
+
+* Language: en_US (English, United States)
+* Speakers: 1
+* Quality: medium (early fine-tune checkpoint)
+* Sample rate: 22,050 Hz
+
+## Origin
+
+The voice is fine-tuned from a Piper Lessac medium checkpoint using audio of
+Nikki Cain reading *The Female American; Or The Adventures of Unca Eliza
+Winkfield, Written by Herself in Two Volumes*. The LibriVox catalog identifies
+Nikki Cain as the reader. The novel was published in 1767.
+
+* Recording: [LibriVox, The Female American](https://librivox.org/the-female-american-by-unca-eliza-winkfield/)
+* Recording status: LibriVox recordings are public domain in the United States;
+  check local status elsewhere ([LibriVox public-domain information](https://librivox.org/pages/public-domain/)).
+* Base checkpoint: [Piper Lessac medium](https://huggingface.co/datasets/rhasspy/piper-checkpoints)
+
+## Training
+
+This artifact is an early checkpoint, exported after epoch 8 of a planned 1,204
+epochs. Training used 2,523 utterance clips with Whisper large-v3-turbo
+transcriptions. It is included for evaluation and may not represent the final
+voice quality.
