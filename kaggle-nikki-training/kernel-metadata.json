@@ -1,0 +1,16 @@
+{
+  "id": "exergyconnect/nikki-cain-additional-whisper-transcription",
+  "title": "Nikki Cain Additional Whisper Transcription",
+  "code_file": "transcribe_additional.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "competition_sources": [],
+  "dataset_sources": [
+    "exergyconnect/nikki-cain-additional-audio"
+  ],
+  "kernel_sources": [],
+  "machine_shape": "NvidiaTeslaT4"
+}
