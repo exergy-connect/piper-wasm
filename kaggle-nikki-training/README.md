@@ -32,12 +32,13 @@ Training runs in chunks of about 40 minutes each. Each chunk writes these files 
 
 Kaggle rejects a notebook as its own input, so chunks alternate between two notebooks:
 
-| Chunk | Push folder | Kernel | Reads state from |
+| Chunk | Command | Kernel | Resumes from |
 |---|---|---|---|
-| 1, 3, 5, … | `train-push/` | `nikki-cain-piper-gpu-training` (A) | B |
-| 2, 4, 6, … | `train-push-b/` | `nikki-cain-piper-chunks-b` (B) | A |
+| 1 | `./push-training.sh a --fresh` | `nikki-cain-piper-gpu-training` (A) | Lessac |
+| 2, 4, 6, … | `./push-training.sh b` | `nikki-cain-piper-chunks-b` (B) | A |
+| 3, 5, 7, … | `./push-training.sh a` | `nikki-cain-piper-gpu-training` (A) | B |
 
-The first chunk with a new `DATA_VERSION` must be A: B would find no usable state and start over as well.
+The script writes the Kaggle metadata for the chosen notebook; add `--dry-run` to see it without pushing. Start again with `a --fresh` whenever `DATA_VERSION` changes.
 
 Push the next chunk only after the previous one finishes, and only after you've listened to its samples. Fetch just the small files:
 
