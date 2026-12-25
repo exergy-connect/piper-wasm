@@ -2,7 +2,7 @@
 
 * Language: en_US (English, United States)
 * Speakers: 1
-* Quality: medium (early fine-tune checkpoint)
+* Quality: medium (fine-tune checkpoint)
 * Sample rate: 22,050 Hz
 
 ## Origin
@@ -19,7 +19,8 @@ Nikki Cain as the reader. The novel was published in 1767.
 
 ## Training
 
-This artifact is an early checkpoint, exported after epoch 51 of a planned
-1,204 epochs. Training used 2,523 utterance clips with Whisper large-v3-turbo
-transcriptions. At epoch 51, validation loss was 29.6461. It is included for
-evaluation and may not represent the final voice quality.
+This artifact was exported after 46 completed epochs (trainer epoch 45) of a
+planned 1,496 epochs. Training used 2,135 utterance clips cut from 23 chapters
+with Whisper large-v3-turbo word timings and pause-aware boundaries. At the
+exported checkpoint, validation loss was 33.88829. Training is ongoing, so
+later checkpoints may improve the voice.

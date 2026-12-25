@@ -22,7 +22,7 @@ LibriVox states its recordings are public domain in the US. Check local status e
 
 ## Chunked training (since 2026-12-21)
 
-Training runs in chunks of about 40 minutes each. Each chunk writes these files to its output:
+Training runs in chunks of about 180 minutes each by default. Pass `--minutes N` to `push-training.sh` to choose a different budget. Each chunk writes these files to its output:
 
 - `state/last.ckpt`: the checkpoint the next chunk resumes from
 - `state/progress.jsonl`: every 100 batches and every epoch end, with the losses
@@ -40,7 +40,7 @@ Kaggle rejects a notebook as its own input, so chunks alternate between two note
 
 The script writes the Kaggle metadata for the chosen notebook; add `--dry-run` to see it without pushing. Start again with `a --fresh` whenever `DATA_VERSION` changes.
 
-Push the next chunk only after the previous one finishes, and only after you've listened to its samples. Fetch just the small files:
+Push the next chunk after the previous one finishes. Fetch just the small files:
 
 ```sh
 kaggle kernels output exergyconnect/<kernel> -p chunks/chunkNN \

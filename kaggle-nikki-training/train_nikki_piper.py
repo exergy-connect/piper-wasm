@@ -203,7 +203,7 @@ def prepare_dataset():
 
 import time
 
-CHUNK_TRAIN_MINUTES = 40      # training time per chunk; stops at the next epoch end
+CHUNK_TRAIN_MINUTES = 180      # training time per chunk; stops at the next epoch end
 SETUP_ALLOWANCE_MINUTES = 30  # install + preprocessing, for the hard watchdog
 TARGET_PASSES = 75            # Piper TRAINING.md: ~75 vocoder passes for a fine-tune
 BATCH_SIZE = 8

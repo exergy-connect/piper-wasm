@@ -4,8 +4,8 @@
 set -euo pipefail
 
 usage() {
-    echo "usage: $0 a|b [--dry-run]      resume from the other notebook" >&2
-    echo "       $0 a --fresh [--dry-run]  first chunk, starting from the Lessac voice" >&2
+    echo "usage: $0 a|b [--minutes N] [--dry-run]      resume from the other notebook" >&2
+    echo "       $0 a --fresh [--minutes N] [--dry-run]  first chunk, starting from the Lessac voice" >&2
     exit 2
 }
 
@@ -19,10 +19,16 @@ chunk=$1
 shift
 fresh=false
 dry_run=false
-for option in "$@"; do
-    case $option in
-        --fresh) fresh=true ;;
-        --dry-run) dry_run=true ;;
+minutes=180
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --fresh) fresh=true; shift ;;
+        --dry-run) dry_run=true; shift ;;
+        --minutes)
+            [[ $# -ge 2 && $2 =~ ^[1-9][0-9]*$ ]] || usage
+            minutes=$2
+            shift 2
+            ;;
         *) usage ;;
     esac
 done
@@ -42,6 +48,27 @@ $fresh || sources+=", \"$owner/$other\""
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
 cp "$(dirname "$0")/train_nikki_piper.ipynb" "$folder/"
+python3 - "$folder/train_nikki_piper.ipynb" "$minutes" <<'PY'
+import json
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+minutes = int(sys.argv[2])
+notebook = json.loads(path.read_text(encoding='utf-8'))
+matches = []
+for cell in notebook.get('cells', []):
+    source = ''.join(cell.get('source', []))
+    if re.search(r'(?m)^CHUNK_TRAIN_MINUTES = \d+', source):
+        matches.append((cell, source))
+if len(matches) != 1:
+    raise SystemExit(f'expected one chunk budget setting, found {len(matches)}')
+cell, source = matches[0]
+cell['source'] = re.sub(r'(?m)^CHUNK_TRAIN_MINUTES = \d+',
+                        f'CHUNK_TRAIN_MINUTES = {minutes}', source, count=1).splitlines(keepends=True)
+path.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+PY
 cat > "$folder/kernel-metadata.json" <<JSON
 {
   "id": "$owner/$id",
