@@ -19,8 +19,8 @@ Nikki Cain as the reader. The novel was published in 1767.
 
 ## Training
 
-This artifact was exported after 84 completed epochs (trainer epoch 83) of a
+This artifact was exported after 117 completed epochs (trainer epoch 116) of a
 planned 1,496 epochs. Training used 2,135 utterance clips cut from 23 chapters
 with Whisper large-v3-turbo word timings and pause-aware boundaries. At the
-exported checkpoint, validation loss was 33.02369. Training is ongoing, so
+exported checkpoint, validation loss was 33.88418. Training is ongoing, so
 later checkpoints may improve the voice.
