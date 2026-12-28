@@ -1,7 +1,9 @@
 from pathlib import Path
 import csv
 import math
+import os
 import shutil
+import signal
 import subprocess
 import wave
 import json
@@ -14,8 +16,17 @@ ROOT = Path('/tmp/nikki')  # staged clips stay out of the notebook output
 ROOT.mkdir(parents=True, exist_ok=True)
 
 
-def run(args, cwd=None):
-    subprocess.run([str(x) for x in args], check=True, cwd=cwd)
+def run(args, cwd=None, minutes=10):
+    """Run a command; after the time limit, kill it and everything it started."""
+    args = [str(x) for x in args]
+    process = subprocess.Popen(args, cwd=cwd, start_new_session=True)
+    try:
+        code = process.wait(timeout=minutes * 60)
+    except BaseException:
+        os.killpg(process.pid, signal.SIGKILL)
+        raise
+    if code:
+        raise subprocess.CalledProcessError(code, args)
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +218,12 @@ CHUNK_TRAIN_MINUTES = 180      # training time per chunk; stops at the next epoc
 SETUP_ALLOWANCE_MINUTES = 30  # install + preprocessing, for the hard watchdog
 TARGET_PASSES = 75            # Piper TRAINING.md: ~75 vocoder passes for a fine-tune
 BATCH_SIZE = 8
+RECIPE = 2                    # raise when the model options below change; see main()
+SEGMENT_SIZE = 16384          # audio samples the vocoder trains on per clip and epoch
 VOICE = 'en_US-nikki-cain-medium'
+PIPER_REPO = 'https://github.com/OHF-Voice/piper1-gpl.git'
+PIPER_COMMIT = '5c537beb366e6bec94f217a8a8953362d68b9922'  # the version chunk 5 trained with
+INSTALL_ATTEMPTS = 3
 
 INPUT = Path('/kaggle/input')
 WORKING = Path('/kaggle/working')
@@ -333,7 +349,7 @@ def summarize(chunk, total_epochs, resume_note, started):
     records = [json.loads(line) for line in (STATE / 'progress.jsonl').open(encoding='utf-8')]
     this_chunk_start = max((i for i, r in enumerate(records) if r.get('event') == 'chunk_start' and r.get('chunk') == chunk), default=0)
     chunk_epochs = [r for r in records[this_chunk_start:] if r.get('event') == 'epoch_end']
-    summary = {'chunk': chunk, 'data_version': DATA_VERSION, 'total_epochs': total_epochs, 'resumed_from': resume_note,
+    summary = {'chunk': chunk, 'data_version': DATA_VERSION, 'recipe': RECIPE, 'total_epochs': total_epochs, 'resumed_from': resume_note,
                'wall_minutes': round((time.time() - started) / 60, 1)}
     if chunk_epochs:
         last = chunk_epochs[-1]
@@ -355,6 +371,26 @@ def summarize(chunk, total_epochs, resume_note, started):
     return summary
 
 
+def install_piper(piper):
+    """Install the pinned Piper, starting over when a step fails or hangs.
+
+    A compile once hung here until the run was cancelled, using up GPU quota."""
+    for attempt in range(1, INSTALL_ATTEMPTS + 1):
+        try:
+            shutil.rmtree(piper, ignore_errors=True)
+            run(['git', 'init', '-q', piper])
+            run(['git', 'fetch', '-q', '--depth', '1', PIPER_REPO, PIPER_COMMIT], cwd=piper)
+            run(['git', 'checkout', '-q', 'FETCH_HEAD'], cwd=piper)
+            run(['pip', 'install', '-q', '-e', f'{piper}[train]'])
+            run(['bash', piper / 'build_monotonic_align.sh'], cwd=piper)
+            run(['python', 'setup.py', 'build_ext', '--inplace'], cwd=piper)
+            return
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            progress('piper_install_failed', attempt=attempt, error=str(error))
+            if attempt == INSTALL_ATTEMPTS:
+                raise
+
+
 def main():
     started = time.time()
     previous, resume = restore_history()
@@ -363,24 +399,24 @@ def main():
 
     train_csv, target_wavs, rows = prepare_dataset()
     mean_samples = sum(wave.open(str(p)).getnframes() for p in target_wavs.glob('*.wav')) / len(rows)
-    total_epochs = previous.get('total_epochs') or math.ceil(TARGET_PASSES * (mean_samples / 22050) / 0.37)
+    # Piper cannot resume a checkpoint from another recipe: its weights are then
+    # the starting point of a new run, with a fresh optimizer, from epoch 0.
+    same_recipe = previous.get('recipe', 1) == RECIPE
+    total_epochs = (same_recipe and previous.get('total_epochs')) or math.ceil(TARGET_PASSES * mean_samples / SEGMENT_SIZE)
     progress('dataset_ready', clips=len(rows), mean_seconds=round(mean_samples / 22050, 2),
              total_epochs=total_epochs, setup_minutes=round((time.time() - started) / 60, 1))
 
-    piper = Path('/tmp/piper1-gpl')
-    if not piper.exists():
-        run(['git', 'clone', '--depth', '1', 'https://github.com/OHF-Voice/piper1-gpl.git', piper])
-    run(['pip', 'install', '-q', '-e', f'{piper}[train]'])
-    run(['bash', piper / 'build_monotonic_align.sh'], cwd=piper)
-    run(['python', 'setup.py', 'build_ext', '--inplace'], cwd=piper)
-    commit = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], cwd=piper,
-                            capture_output=True, text=True).stdout.strip()
-    progress('piper_installed', commit=commit, setup_minutes=round((time.time() - started) / 60, 1))
+    install_piper(Path('/tmp/piper1-gpl'))
+    progress('piper_installed', commit=PIPER_COMMIT[:7], setup_minutes=round((time.time() - started) / 60, 1))
 
-    if resume is not None:
+    if resume is not None and same_recipe:
         start_args = ['--ckpt_path', resume]
         resume_note = f"chunk {previous['chunk']}"
         progress('resume', checkpoint=str(resume), source=resume_note)
+    elif resume is not None:
+        start_args = ['--model.warmstart_ckpt', resume]
+        resume_note = f"chunk {previous['chunk']} warm start"
+        progress('warm_start', checkpoint=str(resume), source=resume_note, recipe=RECIPE)
     else:
         from huggingface_hub import hf_hub_download
         warm = hf_hub_download(repo_id='rhasspy/piper-checkpoints', repo_type='dataset',
@@ -397,7 +433,9 @@ def main():
            '--data.audio_dir', target_wavs, '--data.cache_dir', CACHE_DIR,
            '--data.config_path', config, '--data.espeak_voice', 'en-us',
            '--data.batch_size', BATCH_SIZE, '--model.sample_rate', 22050,
-           '--model.mos_metric', 'none', '--trainer.accelerator', 'gpu',
+           '--model.mos_metric', 'none', '--model.segment_size', SEGMENT_SIZE,
+           '--model.use_mrd', 'true',  # spectral discriminator, against a metallic sound
+           '--trainer.accelerator', 'gpu',
            '--trainer.devices', 1, '--trainer.max_epochs', total_epochs,
            '--trainer.default_root_dir', RUN_DIR, '--trainer.log_every_n_steps', 25,
            *start_args]
@@ -414,7 +452,7 @@ def main():
     if produced:
         shutil.copy2(produced[-1], STATE / 'last.ckpt')
         progress('state_saved', checkpoint=str(produced[-1]))
-    elif resume is not None:
+    elif resume is not None and same_recipe:
         # No new epoch finished: carry the old state forward so the chain survives.
         shutil.copy2(resume, STATE / 'last.ckpt')
         progress('state_carried', checkpoint=str(resume))

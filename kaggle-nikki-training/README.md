@@ -47,4 +47,6 @@ kaggle kernels output exergyconnect/<kernel> -p chunks/chunkNN \
   --file-pattern '(progress\.jsonl|summary\.json|\.wav|\.log)$'
 ```
 
-`max_epochs` is computed on chunk 1 for about 75 vocoder passes and carried forward in `summary.json`. Piper re-derives the learning-rate anneal from it on every resume.
+`RECIPE` marks the model options a checkpoint was trained with. Recipe 2, from chunk 9, adds Piper's spectral discriminator (`use_mrd`) and doubles `segment_size` to 16384, to reduce a metallic sound. After a recipe change the next chunk starts a new run from the previous chunk's weights, so epochs count from 0 again.
+
+`max_epochs` is computed on the first chunk of a recipe for about 75 vocoder passes and carried forward in `summary.json`. Piper re-derives the learning-rate anneal from it on every resume.
