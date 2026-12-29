@@ -240,15 +240,36 @@ SAMPLE_TEXTS = [
 
 DRIVER = r'''
 import json, logging, sys, time
+from pathlib import Path
 import torch
 from lightning.pytorch.callbacks import Callback
 from piper_tts.train.__main__ import VitsLightningCLI, _default_callbacks
 from piper_tts.train.checkpoint import allow_checkpoint_paths
+from piper_tts.train.vits import dataset as piper_dataset
 from piper_tts.train.vits.dataset import VitsDataModule
 from piper_tts.train.vits.lightning import VitsModel
 
 BUDGET = float(sys.argv.pop(1)) * 60
 PROGRESS = sys.argv.pop(1)
+SPLIT = Path(sys.argv.pop(1))
+random_split = piper_dataset.random_split
+
+
+def same_split(dataset, lengths):
+    """Holds out the clips the previous chunk held out.
+
+    Piper draws them after it creates the model, so another model option would
+    hold out other clips: ones that earlier chunks trained on."""
+    parts = random_split(dataset, lengths)
+    if SPLIT.exists():
+        saved = json.loads(SPLIT.read_text())
+        if [len(indices) for indices in saved] == list(lengths):
+            return [torch.utils.data.Subset(dataset, indices) for indices in saved]
+    SPLIT.write_text(json.dumps([list(part.indices) for part in parts]))
+    return parts
+
+
+piper_dataset.random_split = same_split
 
 
 class ChunkControl(Callback):
@@ -337,7 +358,7 @@ def restore_history():
         return {}, None
     folder, summary = found
     history = (STATE / 'progress.jsonl').read_text(encoding='utf-8')
-    for name in ('progress.jsonl', 'summary.json', f'{VOICE}.onnx.json'):
+    for name in ('progress.jsonl', 'summary.json', 'split.json', f'{VOICE}.onnx.json'):
         if (folder / name).exists():
             shutil.copy2(folder / name, STATE / name)
     with (STATE / 'progress.jsonl').open('a', encoding='utf-8') as f:
@@ -428,7 +449,8 @@ def main():
     driver = Path('/tmp/chunk_train.py')
     driver.write_text(DRIVER)
     config = STATE / f'{VOICE}.onnx.json'
-    cmd = ['python', driver, CHUNK_TRAIN_MINUTES, STATE / 'progress.jsonl', 'fit',
+    cmd = ['python', driver, CHUNK_TRAIN_MINUTES, STATE / 'progress.jsonl',
+           STATE / 'split.json', 'fit',
            '--data.voice_name', VOICE, '--data.csv_path', train_csv,
            '--data.audio_dir', target_wavs, '--data.cache_dir', CACHE_DIR,
            '--data.config_path', config, '--data.espeak_voice', 'en-us',

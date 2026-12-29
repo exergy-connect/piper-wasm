@@ -27,6 +27,7 @@ Training runs in chunks of about 180 minutes each by default. Pass `--minutes N`
 - `state/last.ckpt`: the checkpoint the next chunk resumes from
 - `state/progress.jsonl`: every 100 batches and every epoch end, with the losses
 - `state/summary.json`: epochs done, minutes per epoch, and the estimated GPU hours left
+- `state/split.json` (from chunk 10): which clips are held out for validation. Later chunks hold out the same ones, so their validation losses can be compared. Chunks 1–8 held out other clips, so their losses cannot be compared with later ones
 - `samples/chunkNN-epochE/*.wav`: three fixed test sentences
 - `en_US-nikki-cain-medium.onnx` and its `.onnx.json`: the voice as of this chunk
 
