@@ -8,10 +8,20 @@ export function describeVoice(filename) {
     return { filename, language: locale.replace("_", "-"), voice, quality };
 }
 
-export async function registerPiperTools(names, synthesize) {
+// A voices.json entry, or a bare filename, as list_voices reports it
+function catalogVoice(entry) {
+    const file = typeof entry === "string" ? entry : entry?.file;
+    const voice = describeVoice(file);
+    if (!voice) return undefined;
+    if (typeof entry?.name === "string" && entry.name) voice.name = entry.name;
+    if (entry?.default === true) voice.default = true;
+    return voice;
+}
+
+export async function registerPiperTools(catalog, synthesize) {
     const modelContext = document.modelContext ?? navigator.modelContext;
     if (!modelContext?.registerTool) return;
-    const voices = names.map(describeVoice).filter(Boolean);
+    const voices = catalog.map(catalogVoice).filter(Boolean);
 
     await modelContext.registerTool({
         name: "list_voices",
@@ -28,7 +38,7 @@ export async function registerPiperTools(names, synthesize) {
             properties: {
                 text: { type: "string", minLength: 1, description: "The plain text to speak." },
                 language: { type: "string", description: "Language or locale, such as it or en-US." },
-                voice: { type: "string", description: "Voice name, such as serena, or the exact bundled GGUF filename." },
+                voice: { type: "string", description: "Voice name, such as serena or Nicci, or the exact bundled GGUF filename." },
                 quality: { type: "string", enum: qualities, description: "Piper voice model quality tier." },
                 speed: { type: "number", minimum: 0.5, maximum: 2, default: 1.0, description: "Speech speed multiplier." },
             },
@@ -56,7 +66,7 @@ export async function registerPiperTools(names, synthesize) {
             const selected = voices.find((entry) => {
                 const tag = entry.language.toLowerCase();
                 return (!locale || tag === locale || tag.split("-")[0] === locale) &&
-                    (!name || entry.voice.toLowerCase() === name || entry.filename.toLowerCase() === name) &&
+                    (!name || entry.voice.toLowerCase() === name || entry.name?.toLowerCase() === name || entry.filename.toLowerCase() === name) &&
                     (!quality || entry.quality === quality);
             });
             if (!selected) return { error: "No bundled voice matches those parameters. Call list_voices." };

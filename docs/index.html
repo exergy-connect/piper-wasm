@@ -133,16 +133,25 @@
         if (pending === 0 && sources.length === 0) releaseMediaSession();
     }
 
+    // Display names from the voice catalog, by file
+    const voiceNames = new Map();
+
     function voiceLabel(name) {
         const entry = describeVoice(name);
-        return entry ? `${entry.voice} (${entry.language.replace("-", "_")}, ${entry.quality})` : name.replace(/^piper-|\.gguf$/g, "");
+        const shown = voiceNames.get(name) ?? entry?.voice;
+        return entry ? `${shown} (${entry.language.replace("-", "_")}, ${entry.quality})` : name.replace(/^piper-|\.gguf$/g, "");
     }
 
+    // voices/voices.json lists the bundled voices: file, display name, language, quality,
+    // and default for the voice a page should pick for that language.
     async function listVoices() {
-        const response = await fetch("./voices/index.json");
+        const response = await fetch("./voices/voices.json");
         if (!response.ok) throw new Error(`Could not load the voice list (HTTP ${response.status})`);
-        const names = await response.json();
-        return names.filter((name) => /^piper-[a-zA-Z0-9_-]+\.gguf$/.test(name));
+        const catalog = await response.json();
+        const voices = (Array.isArray(catalog) ? catalog : [])
+            .filter((voice) => /^piper-[a-zA-Z0-9_-]+\.gguf$/.test(voice?.file ?? ""));
+        for (const voice of voices) if (typeof voice.name === "string" && voice.name) voiceNames.set(voice.file, voice.name);
+        return voices;
     }
 
     async function cachedFile() {
@@ -510,13 +519,14 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
     format.value = stored("piper-demo-format") === "ipa" ? "ipa" : "text";
     setBusy(false);
 
-    const [names, file] = await Promise.all([
+    const [catalog, file] = await Promise.all([
         listVoices().catch((error) => {
             console.error(error);
             return [];
         }),
         cachedFile(),
     ]);
+    const names = catalog.map((voice) => voice.file);
     for (const name of names) voiceSelect.add(new Option(voiceLabel(name), name));
     voiceSelect.add(new Option("Other file...", otherFile));
     if (file) {
@@ -541,7 +551,7 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
         voiceSelect.value = "";
         show("No voices found next to the page. Choose a converted Piper GGUF with Other file...");
     }
-    const registration = registerPiperTools(names, generateAudio)
+    const registration = registerPiperTools(catalog, generateAudio)
         .catch((error) => console.error("Could not register Piper WebMCP tools", error));
     document.modelContext?.waitForToolsUntil?.(registration);
 </script>
