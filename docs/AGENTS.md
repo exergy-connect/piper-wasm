@@ -14,7 +14,7 @@ page's tools through the agent or the browser's WebMCP tooling.
 | --- | --- |
 | `text` | Required. Non-empty plain text to speak. |
 | `language` | Optional. A language such as `it` or a locale such as `en-US`. Underscores are also accepted. |
-| `voice` | Optional. A voice name such as `serena` or the exact GGUF filename returned by `list_voices`. |
+| `voice` | Optional. A voice name such as `serena` or `Nicci`, or the exact GGUF filename returned by `list_voices`. |
 | `quality` | Optional. A Piper model tier, one of `x_low`, `low`, `medium`, or `high`. Available tiers depend on the voice catalog. |
 | `speed` | Optional. Speech speed multiplier from `0.5` to `2.0`. Defaults to `1.0` (normal speed). |
 

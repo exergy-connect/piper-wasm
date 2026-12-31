@@ -1,0 +1,8 @@
+[
+  { "file": "piper-en_US-nikki-cain-medium.gguf", "name": "Nicci", "language": "en-US", "quality": "medium", "default": true },
+  { "file": "piper-en_US-ljspeech-medium.gguf", "name": "LJSpeech", "language": "en-US", "quality": "medium" },
+  { "file": "piper-fr_FR-mls_1840-medium.gguf", "name": "MLS 1840", "language": "fr-FR", "quality": "medium", "default": true },
+  { "file": "piper-fr_FR-siwis-medium.gguf", "name": "Siwis", "language": "fr-FR", "quality": "medium" },
+  { "file": "piper-it_IT-paola-medium.gguf", "name": "Paola", "language": "it-IT", "quality": "medium", "default": true },
+  { "file": "piper-it_IT-serena-high.gguf", "name": "Serena", "language": "it-IT", "quality": "high" }
+]
