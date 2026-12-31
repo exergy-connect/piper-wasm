@@ -536,7 +536,7 @@ Perché, in fondo, la felicità è spesso fatta di cose semplici. Basta fermarsi
     const saved = stored("piper-demo-voice");
     const options = [...voiceSelect.options].map((option) => option.value);
     const language = new URLSearchParams(location.search).get("voice");
-    const requested = ["en", "it"].includes(language)
+    const requested = ["en", "es", "it"].includes(language)
         ? names.find((name) => name.startsWith(`piper-${language}_`))
         : undefined;
     // URL selection takes priority over the saved choice and default voice.

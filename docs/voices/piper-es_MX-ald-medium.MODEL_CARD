@@ -1,0 +1,22 @@
+# Model card for ald (medium)
+
+* Language: es_MX (Spanish, Mexico)
+* Speakers: 1
+* Quality: medium
+* Sample rate: 22,050 Hz
+* Source: https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/es/es_MX/ald/medium/MODEL_CARD
+* Source ONNX SHA-256: 6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10
+
+## Dataset
+
+The Ald Mexican Spanish speech dataset is released under the Unlicense, a
+public domain dedication. https://huggingface.co/datasets/rmcpantoja/Ald_Mexican_Spanish_speech_dataset
+https://unlicense.org/
+
+## Training
+
+Piper fine-tuned ald from the rdh Medium base model (one Flemish speaker,
+CC0), with MRD and SDP. Default inference settings are noise_scale 0.5 and
+noise_w 0.333. The voice uses eSpeak NG's Latin American Spanish (es-419).
+
+Piper Wasm converted the ONNX weights to GGUF.

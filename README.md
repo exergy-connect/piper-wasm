@@ -14,7 +14,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 
 Open http://127.0.0.1:8000/, select a voice, enter text, and press **Speak**.
 Italian Paola, Italian Serena High, US English Nikki Cain and LJSpeech, French
-MLS speaker 1840 and Siwis (medium quality) are included. Select **Other file...**
+MLS speaker 1840 and Siwis, and Spanish davefx (Spain) and ald (Mexico)
+(medium quality) are included. Select **Other file...**
 to use another converted single-speaker Piper GGUF voice. The browser needs
 WebAssembly SIMD and about 450 MiB of linear memory for the inference module.
 
@@ -79,6 +80,10 @@ Each entry has:
   [MLS 1840 Medium](docs/voices/piper-fr_FR-mls_1840-medium.MODEL_CARD) uses
   Multilingual LibriSpeech. [Siwis Medium](docs/voices/piper-fr_FR-siwis-medium.MODEL_CARD)
   uses the SIWIS French Speech Synthesis Database and the Hi-Fi TTS base.
+- The Spanish voices are public domain. [davefx Medium](docs/voices/piper-es_ES-davefx-medium.MODEL_CARD)
+  was trained on Dave's CC0 recordings from the Nabu Casa Voice Datasets, and
+  [ald Medium](docs/voices/piper-es_MX-ald-medium.MODEL_CARD) on the Ald Mexican
+  Spanish dataset under the Unlicense. Both start from Piper's CC0 rdh base model.
 - US English Nikki Cain is an early fine-tune checkpoint based on Nikki Cain's
   LibriVox reading of *The Female American*. See its
   [model card](docs/voices/piper-en_US-nikki-cain-medium.MODEL_CARD) for origin
