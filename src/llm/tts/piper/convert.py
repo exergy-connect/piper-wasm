@@ -21,6 +21,8 @@ VOICES = {
     "4ced46a312c4d37071d1ef7ce97895ac93c07473707d9fb0da15c28d062a7f3d": "en_US-nikki-cain-medium",
     "be3164a179ed399fa7255cea384a6ec8779c81914736edfdb3eb2d9836116302": "en_US-nikki-cain-medium",
     "794aad432139e39caef3180ac3738a802e049b34638a48e827bfe29fd5b3b595": "en_US-nikki-cain-medium",
+    "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07": "es_ES-davefx-medium",
+    "6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10": "es_MX-ald-medium",
     "5cd711846720e261c2a176f6924c198a7424d0a75dd4b0a5357a5fb9cb739285": "fr_FR-gilles-low",
     "0ed223f78466917f2bae05ee90096ce69ab1fdeb251f55590d0e7422d234e162": "fr_FR-mls_1840-medium",
     "b1d946fd68d0347155fa59bce0a018924abbef3c1561181db45ca463d83963ef": "fr_FR-siwis-medium",
