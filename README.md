@@ -45,8 +45,24 @@ npm ci
 The [Piper converter](src/llm/tts/piper/convert.py) uses Python 3.11 or later
 with `onnx`, `numpy`, and `gguf`. Pass a supported ONNX file with its
 `.onnx.json` next to it, plus the destination GGUF path. The converter checks
-the source model's SHA-256. When adding a bundled voice, list its filename in
-[the voice manifest](docs/voices/index.json).
+the source model's SHA-256. When adding a bundled voice, add it to
+[the voice catalog](docs/voices/voices.json).
+
+## Voice catalog
+
+[`docs/voices/voices.json`](docs/voices/voices.json) lists the bundled voices.
+The demo reads it, and so can other pages: it is published at
+https://exergy-connect.github.io/piper-wasm/voices/voices.json, and a page that
+loads its voice list from there picks up new voices without a change of its own.
+Each entry has:
+
+| Field | Meaning |
+| --- | --- |
+| `file` | The GGUF file in `docs/voices/`, named `piper-<language>_<REGION>-<voice>-<quality>.gguf`. |
+| `name` | The name to show, such as `Nicci` for the Nikki Cain voice. |
+| `language` | The voice's language tag, such as `en-US` or `it-IT`. |
+| `quality` | The Piper quality tier: `x_low`, `low`, `medium` or `high`. |
+| `default` | `true` on the voice a page should pick for its language; at most one per language. |
 
 ## Third-party resources
 
