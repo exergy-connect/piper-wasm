@@ -1,0 +1,80 @@
+name: Fetch and convert Spanish voices
+
+# Downloads the public domain Spanish Piper voices from Hugging Face, prints
+# their SHA-256 and settings, and converts every voice whose ONNX SHA-256 is
+# listed in the converter. Converted GGUF files are committed to this branch.
+on:
+  push:
+    branches: [spanish-voices]
+    paths:
+      - '.github/workflows/fetch-spanish-voices.yml'
+      - 'src/llm/tts/piper/convert.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install converter dependencies
+        run: python -m pip install onnx numpy gguf
+
+      - name: Download voices
+        run: |
+          set -euo pipefail
+          base=https://huggingface.co/rhasspy/piper-voices
+          revision=$(curl -fsSL https://huggingface.co/api/models/rhasspy/piper-voices | python -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+          echo "piper-voices revision: $revision"
+          echo "$revision" > voices-revision.txt
+          mkdir -p onnx
+          for path in es/es_ES/davefx/medium/es_ES-davefx-medium es/es_MX/ald/medium/es_MX-ald-medium; do
+            name=$(basename "$path")
+            dir=$(dirname "$path")
+            curl -fsSL "$base/resolve/$revision/$path.onnx" -o "onnx/$name.onnx"
+            curl -fsSL "$base/resolve/$revision/$path.onnx.json" -o "onnx/$name.onnx.json"
+            curl -fsSL "$base/resolve/$revision/$dir/MODEL_CARD" -o "onnx/$name.MODEL_CARD"
+          done
+
+      - name: Show voice details
+        run: |
+          for model in onnx/*.onnx; do
+            echo "== $model"
+            sha256sum "$model"
+            python - "$model.json" <<'PY'
+          import json, sys
+          c = json.load(open(sys.argv[1]))
+          print({k: c.get(k) for k in ("num_speakers", "phoneme_type", "num_symbols")},
+                c["espeak"], c["audio"], c["inference"])
+          PY
+            cat "${model%.onnx}.MODEL_CARD"
+          done
+
+      - name: Convert known voices
+        run: |
+          for model in onnx/*.onnx; do
+            name=$(basename "$model" .onnx)
+            python src/llm/tts/piper/convert.py "$model" "docs/voices/piper-$name.gguf" || echo "Not converted: $name"
+          done
+          ls -la docs/voices
+
+      - name: Commit converted voices
+        run: |
+          git add docs/voices/*.gguf
+          if git diff --cached --quiet; then
+            echo "No new voices to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add converted Spanish voices (piper-voices $(cat voices-revision.txt))"
+          git push origin HEAD:spanish-voices
