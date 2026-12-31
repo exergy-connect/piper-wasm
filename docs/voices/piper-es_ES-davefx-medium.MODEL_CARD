@@ -1,0 +1,22 @@
+# Model card for davefx (medium)
+
+* Language: es_ES (Spanish, Spain)
+* Speakers: 1
+* Quality: medium
+* Sample rate: 22,050 Hz
+* Source: https://huggingface.co/rhasspy/piper-voices/blob/8d2c956a41f53fda9e69322732b123196795ab29/es/es_ES/davefx/medium/MODEL_CARD
+* Source ONNX SHA-256: d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07
+
+## Dataset
+
+Dave's Spanish recordings come from the Nabu Casa Voice Datasets and are
+released under CC0 1.0. https://github.com/OHF-Voice/voice-datasets
+https://creativecommons.org/publicdomain/zero/1.0/
+
+## Training
+
+Piper fine-tuned davefx from the rdh Medium base model (one Flemish speaker,
+CC0), with MRD and SDP. Default inference settings are noise_scale 0.5 and
+noise_w 0.333.
+
+Piper Wasm converted the ONNX weights to GGUF.
